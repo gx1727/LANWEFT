@@ -211,7 +211,8 @@
 它由接收方依据 accept 消息下发的 <code>window</code> 计算，<strong>不构成</strong>互操作协商项（见 02 章）。</p>
 <p><strong>空闲抑制（规范性）</strong>：当没有新块到达且没有缺失块时，接收方<strong>不承担</strong>周期性下发信用的
 义务；活性由「窗口推进判据」第 4 条的 <strong>1000 ms</strong> 索要机制保证 ——
-发送方在需要信用时主动索要，接收方<strong>必须</strong>在 50 ms 内以 <code>mode=report</code> 应答。</p>
+发送方在需要信用时主动索要，接收方<strong>必须</strong>按静默期约束（<strong>至多 100 ms</strong> 后）
+以 <code>mode=report</code> 应答。</p>
 <p><strong>吞吐上界（规范性）</strong>：设链路排空速率为 <code>D</code>（<strong>symbol</strong>/秒）、单向反馈延迟为 <code>d</code>、
 每批信用覆盖 <code>C</code> 个 symbol，则在 <code>window ≥ D·d + C</code> 时稳态吞吐趋近 <code>D</code>；即</p>
 <pre class="codeblock"><code>throughput ≈ min(D, window / (d + C / D))     // 单位：symbol/秒
@@ -347,12 +348,115 @@
 分片丢包升到 <strong>0.1% / 1%</strong> 时重传量约 <strong>5.6% / 54%</strong>。
 因此信任模式必须带预算与回退，不能无条件「相信」。</p>
 </blockquote>
+<h2>传输阶段（规范性）</h2>
+<p>一次传输分为两个阶段，切换点由<strong>发送方</strong>显式声明。</p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>名称</th>
+<th>发送方</th>
+<th>接收方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>①</td>
+<td><strong>初次发送阶段</strong></td>
+<td>顺序流从 <code>chunk_id</code> = 0 起连续推进，直到 <code>symbol_count</code> 全部发出</td>
+<td>持续落盘并置位，<strong>不主动</strong>下发 <code>missing_chunks</code>（<code>mode=report</code>）</td>
+</tr>
+<tr>
+<td>②</td>
+<td><strong>对帐阶段</strong></td>
+<td>按接收方的裁决补发缺失 symbol</td>
+<td>按 <code>mode=request</code> <strong>一问一答</strong>出具 <code>missing_chunks</code>（<code>mode=report</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>两种 <code>mode=request</code>（规范性）</strong>：<code>missing_chunks.flags.bit7</code>（<code>stream_complete</code>）区分二者：</p>
+<div class="card"><table>
+<thead>
+<tr>
+<th><code>bit7</code></th>
+<th>语义</th>
+<th>接收方义务</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code></td>
+<td><strong>索要</strong>：发送方在等信用 / 索要缺失清单</td>
+<td><strong>必须</strong>出具一份裁决（受静默期约束）</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td><strong>阶段切换</strong>：发送方顺序流已走完</td>
+<td><strong>必须</strong>进入对帐阶段，并出具一份裁决（受静默期约束）</td>
+</tr>
+</tbody>
+</table></div>
+<p>两种 request 都<strong>只</strong>换一份裁决，接收方<strong>不得</strong>在无 request 时主动下发。</p>
+<p><strong>阶段切换信号（规范性）</strong>：发送方顺序流走完（<code>symbol_count</code> 全部发出）后，
+<strong>必须</strong>下发 <code>missing_chunks</code>（<code>mode=request</code>，<code>bit7</code> = 1）。接收方收到该 request 后
+<strong>必须</strong>进入对帐阶段。</p>
+<ul>
+<li>顺序流走完<strong>不</strong>等于传输结束：发送方<strong>必须</strong>继续处理对帐阶段到达的裁决并补发，
+  直到接收方提交完成（见 12 章）。</li>
+<li><strong>恢复场景例外</strong>：规范 13 章要求接收方在恢复后先发首条缺失报告。
+  该报告按对帐阶段规则出具，不受「初次发送阶段不主动下发」的限制。</li>
+</ul>
+<p><strong>阶段划分的必要性（说明）</strong>：初次发送阶段中，接收方的位图<strong>落后于</strong>网络实际到达量 ——
+已到达但尚未完成落盘或置位的 symbol 会<strong>暂时</strong>表现为「缺失」。
+若此时下发裁决，发送方会把这些 symbol 判为丢失并重传，造成<strong>线路字节放大</strong>。
+阶段划分把「尚未发出」与「已发出但未处理」两类 symbol <strong>在时间上彻底分离</strong>：
+初次发送阶段不存在「已发出但未处理」的误判，对帐阶段则只处理真正缺失的部分。</p>
+<p><strong>裁决的一问一答（规范性）</strong>：接收方<strong>不得</strong>周期下发 <code>mode=report</code>。
+裁决只在收到 <code>mode=request</code> 时出具，一份 request 换一份裁决；
+发送方补完当前这批后<strong>必须</strong>再次索要，换取下一份。</p>
+<blockquote>
+<p><strong>为何不得周期下发（说明）</strong>：周期下发会让发送方把<strong>同一批</strong> symbol
+反复排进重传队列 —— 重传队列只在<strong>排队期间</strong>去重，取出发送后即可再次入队。
+周期裁决下，每个 symbol 会被重传「报告次数」次，线路字节成倍放大。
+实测 50 ms 周期裁决下线路放大率达 <strong>42x</strong>；改为按需索要后降至 <strong>1.0x</strong> 附近。</p>
+</blockquote>
+<p><strong>静默期（规范性）</strong>：接收方<strong>不得</strong>在下述基准起 <strong>100 ms</strong> 内下发 <code>mode=report</code>，
+以免把仍在网络中的数据报误判为缺失。</p>
+<p>静默期基准（规范性）取以下两者的<strong>较晚者</strong>：</p>
+<ul>
+<li>「进入对帐阶段的时刻」—— 仅在发生过阶段切换（<code>bit7</code> = 1）时存在；</li>
+<li>「最近一次 symbol 落盘（位图变更）的时刻」。</li>
+</ul>
+<blockquote>
+<p>基准必须包含「进入对帐阶段的时刻」：发送方发来阶段切换 request 时，
+它的最后一批数据报<strong>可能还在网络中</strong>，落地时刻晚于该 request 的到达时刻。
+若只按落盘时刻计时，裁决会早于最后一批数据落地，把在途数据误判为缺失。</p>
+<p>「索要」（<code>bit7</code> = 0）<strong>不</strong>重置基准：索要问的是「自上次落盘以来还缺什么」，
+在途数据是否落地由落盘时刻自行推进基准。</p>
+</blockquote>
+<p><strong>单份裁决的条数上限（规范性）</strong>：单份 <code>mode=report</code> 列出的<strong>完全缺失块</strong>不得超过
+<strong>512</strong> 条、<strong>部分缺失块</strong>不得超过 <strong>256</strong> 条（线上格式上限仍为 4096 / 1024）。</p>
+<p>超出部分<strong>不得</strong>静默丢弃：<code>missing_count</code> <strong>必须</strong>始终是<strong>精确总数</strong>
+（发送方靠它换算已收 symbol 数），且裁决按块<strong>升序</strong>出具 ——
+发送方补完当前这批后再次索要，下一份裁决自然覆盖其后尚未列出的块。</p>
+<p><strong>发送方对裁决的处理（规范性）</strong>：收到 <code>mode=report</code> 时，发送方<strong>必须</strong>把其中
+<strong>已发出过</strong>的 symbol 排入重传队列，<strong>不得</strong>重传尚未发出的 symbol
+（后者会由顺序流正常发出，提前重传等于把同一批数据发两遍）。</p>
+<blockquote>
+<p><strong>初次发送阶段亦然（说明）</strong>：初次发送阶段到达的裁决同样<strong>构成</strong>补发依据。
+初次阶段因丢失而窗口打满时，发送方会发「索要」，接收方必须应答；
+若发送方在此忽略裁决，将永远等不到缺失信息、窗口永远开不了 —— <strong>死锁</strong>。
+「尚未发出」与「已发出但未处理」的区分由<strong>顺序流水位</strong>完成，而非由阶段完成：
+顺序流单调推进，落在流水位之后的 symbol 尚未发出，之前的已发出。</p>
+</blockquote>
 <h2>窗口推进判据（规范性）</h2>
 <p>这是发送方在「无逐包 ACK」下继续推进的依据：</p>
 <ol>
 <li>发送方持续发送新 <strong>symbol</strong>，直到 <code>symbol_count</code> 全部发出。</li>
 <li>发送方<strong>必须</strong>以最近一次 <code>missing_chunks</code>（<code>mode=report</code>）裁决中报告的
-   <code>chunks</code> 与 <code>partial[]</code> 作为重传依据，<strong>重传优先级高于新数据</strong>。</li>
+   <code>chunks</code> 与 <code>partial[]</code> 作为重传依据，<strong>重传优先级高于新数据</strong>；
+   但<strong>只重传顺序流已越过</strong>的 symbol，尚未发出的由顺序流正常发出
+   （见「传输阶段」）。</li>
 <li>发送方<strong>必须</strong>维护「已发送但尚未被对端确认接收」的 <strong>symbol</strong> 数估计，记为<strong>在途量</strong>。
    在途量<strong>不得超过</strong> <code>window</code>；达到上限时，发送方<strong>必须</strong>暂停发送<strong>新数据</strong>
    （重传不受此限），直至收到下一次裁决后重新计算。
@@ -398,18 +502,21 @@
      ④按原节奏从文件起始 symbol 起全量重发。
 4. <strong>信用/裁决索要（单一规则）</strong>：发送方在「等待信用」状态下<strong>必须</strong>保持一个 <strong>1000 ms</strong> 周期：
    距上一次收到信用（<code>window_update</code> 或 <code>mode=report</code> 的 <code>missing_chunks</code>）已超过 <strong>1000 ms</strong> 时，
-   <strong>必须</strong>发布 <code>missing_chunks</code>（<code>mode=request</code>）主动索要；
+   <strong>必须</strong>发布 <code>missing_chunks</code>（<code>mode=request</code>，<code>bit7</code> = 0）主动索要；
    每收到一次信用即<strong>重置</strong>该计时器。
+   <strong>顺序流走完时</strong>（见「传输阶段」），发送方<strong>必须</strong>立即发布 <code>mode=request</code>
+   且 <code>bit7</code> = 1，<strong>不得</strong>等待该 1000 ms 周期到期 —— 该 request 是阶段切换信号。
    本规则<strong>统一</strong>了 12 章的「保底轮询」与「看门狗」——
    两者是同一机制的不同表述，共享同一周期。
    重复的 <code>mode=request</code> 是幂等的（见 06 章「未识别消息必须忽略，保持幂等性」）。
 5. <strong>信用与裁决节奏（接收侧义务）</strong>：</li>
 <li>窗口推进由<strong>信用</strong>驱动：接收方<strong>必须</strong>按「窗口推进信用」的触发条件下发
      <code>window_update</code>，其 <code>received_symbols</code> 与 <code>missing_count</code> 共同构成 <code>R</code> 的依据。</li>
-<li>当本会话<strong>存在未收到的 symbol</strong> 时，接收方<strong>必须</strong>至少每 <strong>50 ms</strong> 下发一次
-     <code>missing_chunks</code>（<code>mode=report</code>），以便发送方及时补发。</li>
-<li>接收方收到 <code>missing_chunks</code>（<code>mode=request</code>）时，<strong>必须</strong>在 <strong>50 ms</strong> 内
-     以 <code>mode=report</code> 应答（该应答同时构成一次信用）。</li>
+<li>接收方<strong>不得主动</strong>下发 <code>missing_chunks</code>（<code>mode=report</code>）。裁决只在收到
+     <code>mode=request</code> 时出具，一份 request 换一份裁决（见「传输阶段」）。</li>
+<li>收到 <code>mode=request</code>（<code>bit7</code> = 1）时，接收方<strong>必须</strong>进入对帐阶段；
+     收到 <code>mode=request</code>（<code>bit7</code> = 0）时，接收方<strong>必须</strong>出具一份裁决。
+     两种情形出具裁决都<strong>必须</strong>满足<strong>静默期</strong>条件。</li>
 </ul>
 <p><strong>活性不依赖空列表周期（规范性）</strong>：信用按数据量事件驱动，空闲时接收方<strong>不</strong>周期下发；
 若发送方在 <strong>1000 ms</strong> 内未收到任何信用，<strong>必须</strong>主动以 <code>mode=request</code> 索要，
@@ -435,6 +542,15 @@
 <li>样本量不足时（<code>delta_sent &lt; 16</code>）<strong>不得</strong>据此调整；</li>
 <li><code>delta_sent</code> 为 0 时<strong>不得</strong>触发除法。</li>
 </ul>
+<p><strong>口径随阶段切换（推荐性）</strong>：上式在<strong>初次发送阶段</strong>直接适用 ——
+该阶段没有重传，<code>delta_sent</code> 恒为首发量，<code>delta_received</code> 为对端实收量，
+两者之差即真实丢失。</p>
+<p><strong>对帐阶段</strong>存在重传，<code>delta_sent</code> 含有重传量，上式会把重传计为丢失，
+从而高估丢包率并导致过度收缩。此时<strong>应当</strong>改用「周期重传占比」口径：</p>
+<pre class="codeblock"><code>loss_rate = delta_resent / delta_sent
+</code></pre>
+<p>其中 <code>delta_resent</code> 是同一区间内<strong>重传</strong>的 symbol 数。
+阶段切换时<strong>必须</strong>重置估算基线 —— 两个口径的分子含义不同，混用无意义。</p>
 <h3>调整规则</h3>
 <div class="card"><table>
 <thead>
@@ -446,11 +562,11 @@
 <tbody>
 <tr>
 <td>拥塞（loss_rate &gt; 5%）</td>
-<td><code>batch_gap_us = min(max(batch_gap_us × 1.5, 200), 100000)</code><br><code>burst_size = max(burst_size × 0.7, min(64, window))</code></td>
+<td><code>batch_gap_us = min(max(batch_gap_us × 1.5, 200), 10000)</code><br><code>burst_size = max(burst_size × 0.7, min(64, window))</code></td>
 </tr>
 <tr>
 <td>通畅（loss_rate &lt; 1%）</td>
-<td><code>batch_gap_us = max(batch_gap_us - 10, 0)</code><br><code>burst_size = min(burst_size + 2, window)</code></td>
+<td><code>batch_gap_us = max(floor(batch_gap_us × 0.5), 200)</code><br><code>burst_size = min(burst_size + 2, window)</code></td>
 </tr>
 <tr>
 <td>中间区间（1% ≤ loss_rate ≤ 5%）</td>
@@ -459,10 +575,21 @@
 </tbody>
 </table></div>
 <ul>
-<li><code>batch_gap_us</code> 范围 <strong>[0, 100000] µs</strong>；
+<li><code>batch_gap_us</code> 范围 <strong>[200, 10000] µs</strong>；
   <code>burst_size</code> 范围 <strong>[min(64, window), window]</strong> —— 下界取 <code>min(64, window)</code>，
   以免 <code>window &lt; 64</code> 时下界越过上界。</li>
 <li>每次调整<strong>应当</strong>加入随机抖动（jitter），避免多个 Client 同步震荡。</li>
+<li><strong>批间隔为什么按比例收缩（说明）</strong>：调度的节拍是接收方的周期进度上报
+  （约 500ms 一次），线性递减 10 µs/次在 100 MB 量级的传输里只有 3 个样本，
+  间隔几乎不动 —— 快链路上白白空等：实测 K=1 间隔 2000 µs 时 57.7 MiB/s，
+  间隔 200 µs 时 91.7 MiB/s。按比例收缩让快链路在十几个样本内收敛到下限。</li>
+<li><strong>批间隔为什么有 200 µs 下界（说明）</strong>：间隔归零等于取消批间节流，发送端会
+  跑到接收端前面，UDP 发送缓冲被拖满后吞吐反而塌掉（实测 1 GB / K=1
+  从 68 MiB/s 塌到 23 MiB/s）。拥塞分支的下界本就是 200 µs，两条分支取同一档。</li>
+<li><strong>批间隔上界为什么是 10 ms（说明）</strong>：上界是为「最弱接收端」兜底的，但上界
+  过高会让 AIMD 在持续损伤下收缩过头：接收端跟不上 → 重传占比升高 → 收缩 →
+  更慢，直到撞上上界，吞吐塌到不足 1 MiB/s，而线路放大率并没有因此变好。
+  10 ms 足以让发送端把突发摊到「接收端跟得上」的速率上，又不至于把吞吐打死。</li>
 </ul>
 <h3>前提条件</h3>
 <ul>

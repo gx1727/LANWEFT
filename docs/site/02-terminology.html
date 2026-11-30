@@ -137,6 +137,11 @@
 <li><code>missing_count</code>（u32）：缺失 <strong>symbol 精确总数</strong>；</li>
 <li>发布方恒为<strong>接收方</strong>（<code>mode=report</code>）；发送方发布时（<code>mode=request</code>）两级列表<strong>必须</strong>为空</li>
 <li><code>mode</code>（enum8）：<code>missing_chunks</code> 的判别字段，<code>0</code> = <code>report</code>（报告缺失）/ <code>1</code> = <code>request</code>（索要缺失列表）</li>
+<li><code>stream_complete</code>（标志位，<code>missing_chunks.flags.bit7</code>）：<code>mode=request</code> 的语义判别位，
+  <code>0</code> = <strong>索要</strong>（在等信用 / 索要缺失清单），<code>1</code> = <strong>阶段切换</strong>（发送方顺序流已走完）。
+  两种 request 都换一份裁决，接收方<strong>必须</strong>区分（见 11 章「传输阶段」）</li>
+<li><strong>传输阶段</strong>：一次传输分<strong>初次发送阶段</strong>（顺序流推进中）与<strong>对帐阶段</strong>
+  （按裁决补发缺失 symbol），切换点由发送方显式声明（见 11 章「传输阶段」）</li>
 <li><strong>复核轮</strong>：文件级校验失配后，接收方要求发送方<strong>重新读取源文件并全量重发</strong>的
   恢复过程；<strong>至多一次</strong>（见 12 章）。由 <code>missing_chunks.flags.bit1</code> 表达</li>
 <li><strong>摘要对帐</strong>：文件级校验失配后，接收方与发送方<strong>逐区间比对摘要</strong>以定位
@@ -189,7 +194,7 @@
 <h2>流控参数（发送端本地）</h2>
 <ul>
 <li><code>burst_size</code>（u32）：发送批次大小；初值 = <code>min(256, window)</code>，范围 <code>[min(64, window), window]</code></li>
-<li><code>batch_gap_us</code>（u32）：批间隔（微秒）；初值 2000，范围 <code>[0, 100000]</code></li>
+<li><code>batch_gap_us</code>（u32）：批间隔（微秒）；初值 2000，范围 <code>[200, 10000]</code></li>
 </ul>
 <blockquote>
 <p><code>burst_size</code> 与 <code>batch_gap_us</code> 是<strong>发送端本地策略参数</strong>，
