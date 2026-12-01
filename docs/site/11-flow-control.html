@@ -524,16 +524,27 @@
 <h2>动态流控：AIMD（推荐性）</h2>
 <p>本节描述<strong>发送端本地策略</strong>，<strong>不属于互操作要求</strong>。
 两端实现<strong>可以</strong>采用完全不同的策略，协议行为<strong>必须</strong>保持一致。</p>
-<p>发送侧依据对端周期性下发的 <code>progress_update</code> 估算链路状况，
+<p>发送侧依据对端下发的、<strong>携带「已收 symbol 数」</strong>的控制消息估算链路状况，
 据此调节 <code>burst_size</code> 与 <code>batch_gap_us</code>。</p>
 <p>上传方向的发送侧是 Client，下载方向的发送侧是 Server ——
 本节对<strong>两个方向同等适用</strong>。
-<code>progress_update</code> 的发布方恒为<strong>接收方</strong>（见 06 章），两个方向下都成立。</p>
+这类消息的发布方恒为<strong>接收方</strong>（见 06 章），两个方向下都成立。</p>
+<blockquote>
+<p><strong>采样源与节拍（说明）</strong>：可用作采样源的有两种消息 ——
+<code>progress_update</code>（周期上报，约 500 ms 一次）与 <code>window_update</code>（信用下发，
+约 50 ms 一次），两者携带的是<strong>同一个量</strong>：<code>window_update.received_symbols</code>
+与 <code>progress_update.received</code> 都表示「对端已确认收到的 symbol 数」。</p>
+<p>节拍选哪个是<strong>发送端本地策略</strong>，不影响互操作。选密的那个（信用下发）
+是为了<strong>样本量够用</strong>：估算必须基于滑动窗口内累计值，短传输里节拍太疏
+就攒不够样本，节奏永远收敛不下来。实测 100 MB 传输用周期进度作节拍只有
+2 个样本，批间隔停在 1000 µs；改用信用节拍后 5 个样本即收敛到下限，
+吞吐 67 MiB/s → 96 MiB/s。</p>
+</blockquote>
 <h3>丢包率估算</h3>
 <pre class="codeblock"><code>loss_rate = 1.0 - (delta_received / delta_sent)
 </code></pre>
 <ul>
-<li><code>delta_received</code>：相邻两次 <code>progress_update</code> 之间<strong>接收方</strong>确认的 <strong>symbol</strong> 数增量</li>
+<li><code>delta_received</code>：相邻两次<strong>采样</strong>之间<strong>接收方</strong>确认的 <strong>symbol</strong> 数增量</li>
 <li><code>delta_sent</code>：同一区间内发送方实际发出的 <strong>symbol</strong> 数增量</li>
 </ul>
 <p><strong>估算约束（规范性）</strong>：</p>
@@ -579,10 +590,11 @@
   <code>burst_size</code> 范围 <strong>[min(64, window), window]</strong> —— 下界取 <code>min(64, window)</code>，
   以免 <code>window &lt; 64</code> 时下界越过上界。</li>
 <li>每次调整<strong>应当</strong>加入随机抖动（jitter），避免多个 Client 同步震荡。</li>
-<li><strong>批间隔为什么按比例收缩（说明）</strong>：调度的节拍是接收方的周期进度上报
-  （约 500ms 一次），线性递减 10 µs/次在 100 MB 量级的传输里只有 3 个样本，
-  间隔几乎不动 —— 快链路上白白空等：实测 K=1 间隔 2000 µs 时 57.7 MiB/s，
-  间隔 200 µs 时 91.7 MiB/s。按比例收缩让快链路在十几个样本内收敛到下限。</li>
+<li><strong>批间隔为什么按比例收缩（说明）</strong>：线性递减 10 µs/次在 100 MB 量级的传输里
+  只有 3 个样本，间隔几乎不动 —— 快链路上白白空等：实测 K=1 间隔 2000 µs 时
+  57.7 MiB/s，间隔 200 µs 时 91.7 MiB/s。按比例收缩让快链路在十几个样本内收敛到下限。
+  但<strong>按比例收缩只能解决「收敛太慢」，解决不了「样本根本不够」</strong> ——
+  节拍密到什么程度才是关键，见上文「采样源与节拍」。</li>
 <li><strong>批间隔为什么有 200 µs 下界（说明）</strong>：间隔归零等于取消批间节流，发送端会
   跑到接收端前面，UDP 发送缓冲被拖满后吞吐反而塌掉（实测 1 GB / K=1
   从 68 MiB/s 塌到 23 MiB/s）。拥塞分支的下界本就是 200 µs，两条分支取同一档。</li>
@@ -594,7 +606,8 @@
 <h3>前提条件</h3>
 <ul>
 <li>AIMD <strong>只作用于发送节奏</strong>，不改变协议语义；任何流控参数下协议行为都应一致</li>
-<li>AIMD 依赖 <code>progress_update</code> 的周期性下发（发送侧约每 500ms 收到一次）</li>
+<li>AIMD 依赖对端下发的、携带「已收 symbol 数」的控制消息（<code>progress_update</code> 或
+  <code>window_update</code>）；节拍由发送端自选，<strong>建议</strong>选较密的那个，以免短传输攒不够样本</li>
 <li>数据面<strong>不做</strong>拥塞控制，AIMD 属于客户端策略而非协议层机制</li>
 </ul>
 
