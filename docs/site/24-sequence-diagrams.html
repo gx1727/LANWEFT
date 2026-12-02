@@ -91,7 +91,7 @@
   const PROBE_ACK_LEN = '25';
   const PROBE_TIMEOUT = '2s';
   const BATCH_GAP = '2000';
-  const REPORT = '50ms';
+  const REPORT = '100ms';
   const REQUEST = '1000';
   const PROGRESS = '500ms';
 
@@ -134,11 +134,11 @@
     {from:'S', to:'S', type:'self', label:'校验 trailer（lv1 crc32 / lv2·lv3 tag）→ 随机写盘 → 标记位图'},
 
     {sep:'⑤ 缺失裁决与重传（可靠性由接收方裁决提供）'},
-    {from:'S', to:'C', type:'tcp', label:'missing_chunks {mode=report, chunks=[]} —— 空列表也必须下发'},
-    {from:'S', to:'C', type:'tcp', label:'missing_chunks {mode=report, chunks=[…]} —— 报告自己尚未收到的块'},
+    {from:'C', to:'S', type:'tcp', label:'missing_chunks {mode=request, flags.bit7=1} —— 顺序流走完，声明进入对帐阶段'},
+    {from:'S', to:'C', type:'tcp', label:'missing_chunks {mode=report, chunks=[…]} —— 报告自己尚未收到的块（按需一份）'},
     {from:'C', to:'S', type:'udp', label:'重传缺失 chunk（重传优先级高于新数据）'},
-    {from:'C', to:'S', type:'tcp', label:'missing_chunks {mode=request} —— '+REQUEST+' ms 未收到裁决时索要'},
-    {from:'S', to:'C', type:'tcp', label:'missing_chunks {mode=report} —— '+REPORT+' 内应答'},
+    {from:'C', to:'S', type:'tcp', label:'missing_chunks {mode=request} —— '+REQUEST+' ms 未收到裁决时索要，换下一份'},
+    {from:'S', to:'C', type:'tcp', label:'missing_chunks {mode=report} —— 静默期至多 '+REPORT+' 后应答'},
     {from:'S', to:'C', type:'tcp', label:'progress_update {received, total} —— 约 '+PROGRESS+'，供发送侧估算丢包率并驱动 AIMD'},
 
     {sep:'⑥ 校验与提交（完成消息由接收方发布）'},
@@ -203,11 +203,11 @@
     {from:'C', to:'C', type:'self', label:'校验 trailer（lv1 crc32 / lv2·lv3 tag）→ 随机写盘 → 标记位图'},
 
     {sep:'⑤ 缺失裁决与重传（裁决方恒为接收方）'},
-    {from:'C', to:'S', type:'tcp', label:'missing_chunks {mode=report, chunks=[]} —— 空列表也必须下发'},
-    {from:'C', to:'S', type:'tcp', label:'missing_chunks {mode=report, chunks=[…]} —— Client 报告自己尚未收到的块'},
+    {from:'S', to:'C', type:'tcp', label:'missing_chunks {mode=request, flags.bit7=1} —— 顺序流走完，声明进入对帐阶段'},
+    {from:'C', to:'S', type:'tcp', label:'missing_chunks {mode=report, chunks=[…]} —— Client 报告自己尚未收到的块（按需一份）'},
     {from:'S', to:'C', type:'udp', label:'Server 重传缺失 chunk（优先级高于新数据）'},
-    {from:'S', to:'C', type:'tcp', label:'missing_chunks {mode=request} —— '+REQUEST+' ms 未收到裁决时索要'},
-    {from:'C', to:'S', type:'tcp', label:'missing_chunks {mode=report} —— '+REPORT+' 内应答'},
+    {from:'S', to:'C', type:'tcp', label:'missing_chunks {mode=request} —— '+REQUEST+' ms 未收到裁决时索要，换下一份'},
+    {from:'C', to:'S', type:'tcp', label:'missing_chunks {mode=report} —— 静默期至多 '+REPORT+' 后应答'},
     {from:'C', to:'S', type:'tcp', label:'progress_update {received, total} —— 约 '+PROGRESS+'，由接收方 Client 发布'},
 
     {sep:'⑥ 校验与提交（完成消息由接收方 Client 发布）'},
@@ -596,15 +596,19 @@
 <h3>缺失统计、信用与重传</h3>
 <p>窗口推进由<strong>信用</strong>驱动：接收方在收到新块时下发 <code>window_update</code>
 （<code>received_symbols</code>，事件驱动，阈值 <code>credit_batch</code>）；
-当本会话<strong>存在缺失</strong>时，接收方每 50ms 下发 <code>missing_chunks</code>（<code>mode=report</code>）裁决；
-发送方据此推进窗口并重传缺失块（重传优先级高于新数据）。</p>
+裁决（<code>missing_chunks</code>，<code>mode=report</code>）<strong>只按需出具</strong> —— 接收方收到发送方的
+<code>mode=request</code> 时出具一份，<strong>不得</strong>周期下发；
+发送方据此重传缺失块（重传优先级高于新数据），补完后再次索要换取下一份。</p>
 <p><strong>推进依据是信用（规范性）</strong>：窗口推进由 <code>window_update.received_symbols</code>
-（或 <code>missing_chunks.missing_count</code>）驱动，二者在同一代号内<strong>必须</strong>一致；
-缺失列表为空时<strong>不</strong>要求周期下发。发送方在 <strong>1000 ms</strong> 内未收到任何信用时，
+（或 <code>missing_chunks.missing_count</code>）驱动，二者在同一代号内<strong>必须</strong>一致。
+发送方在 <strong>1000 ms</strong> 内未收到任何信用时，
 <strong>必须</strong>发布 <code>missing_chunks</code>（<code>mode=request</code>）主动索要。</p>
+<p><strong>传输阶段（规范性）</strong>：发送方顺序流走完后发布 <code>mode=request</code> 且置 <code>flags.bit7</code> = 1，
+接收方据此进入对帐阶段；此后双方一问一答（见 11 章「传输阶段」）。</p>
 <blockquote>
-<p><strong>立即裁决（推荐性）</strong>：接收方<strong>可以</strong>在检测到空洞的即刻下发裁决，
-不必等待 50ms 周期（见 06 章「missing_chunks」）。</p>
+<p><strong>为何裁决不周期下发（说明）</strong>：周期裁决会让发送方把同一批 symbol
+反复排进重传队列，每个 symbol 被重传多次，线路字节成倍放大
+（实测 50 ms 周期下放大率达 42x）。</p>
 </blockquote>
 <h3>校验与提交</h3>
 <p>接收方校验 hash、原子重命名，发布完成消息

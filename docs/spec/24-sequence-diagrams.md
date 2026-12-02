@@ -51,16 +51,21 @@ Client 连续发送 UDP chunk；Server 乱序随机写盘
 
 窗口推进由**信用**驱动：接收方在收到新块时下发 `window_update`
 （`received_symbols`，事件驱动，阈值 `credit_batch`）；
-当本会话**存在缺失**时，接收方每 50ms 下发 `missing_chunks`（`mode=report`）裁决；
-发送方据此推进窗口并重传缺失块（重传优先级高于新数据）。
+裁决（`missing_chunks`，`mode=report`）**只按需出具** —— 接收方收到发送方的
+`mode=request` 时出具一份，**不得**周期下发；
+发送方据此重传缺失块（重传优先级高于新数据），补完后再次索要换取下一份。
 
 **推进依据是信用（规范性）**：窗口推进由 `window_update.received_symbols`
-（或 `missing_chunks.missing_count`）驱动，二者在同一代号内**必须**一致；
-缺失列表为空时**不**要求周期下发。发送方在 **1000 ms** 内未收到任何信用时，
+（或 `missing_chunks.missing_count`）驱动，二者在同一代号内**必须**一致。
+发送方在 **1000 ms** 内未收到任何信用时，
 **必须**发布 `missing_chunks`（`mode=request`）主动索要。
 
-> **立即裁决（推荐性）**：接收方**可以**在检测到空洞的即刻下发裁决，
-> 不必等待 50ms 周期（见 06 章「missing_chunks」）。
+**传输阶段（规范性）**：发送方顺序流走完后发布 `mode=request` 且置 `flags.bit7` = 1，
+接收方据此进入对帐阶段；此后双方一问一答（见 11 章「传输阶段」）。
+
+> **为何裁决不周期下发（说明）**：周期裁决会让发送方把同一批 symbol
+> 反复排进重传队列，每个 symbol 被重传多次，线路字节成倍放大
+> （实测 50 ms 周期下放大率达 42x）。
 
 ### 校验与提交
 

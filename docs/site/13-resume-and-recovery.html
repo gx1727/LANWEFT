@@ -544,7 +544,7 @@ Server 回 <code>login_ack</code>。随后：</p>
 因此续传起点<strong>必须</strong>是<strong>第一个缺失块</strong>。</p>
 <h2>空洞块的补发</h2>
 <p><code>next_chunk_id</code> 只决定<strong>顺序发送流</strong>从哪里继续；位图中低于当前发送位置的空洞
-由周期下发的 <code>missing_chunks</code>（<code>mode=report</code>）负责指认：</p>
+由 <code>missing_chunks</code>（<code>mode=report</code>）裁决负责指认：</p>
 <ul>
 <li>接收方<strong>必须</strong>在裁决中报告<strong>全部</strong>未收到的 symbol（完全缺失块 + 部分缺失掩码），
   而不只是从 <code>next_chunk_id</code> 开始的连续区间。</li>

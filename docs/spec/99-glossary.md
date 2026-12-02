@@ -37,6 +37,8 @@
 | flags | 数据包标志位（u16） |
 | bitmap | **两级**位图：块完成位图 + 未完成块的 `u64` symbol 掩码 |
 | missing_chunks | 两级缺失上报：`chunks`（完全缺失块）+ `partial[]`（部分缺失块 + `u64` received_mask，bit=1 已收到）；发布方恒为接收方 |
+| stream_complete | `missing_chunks.flags.bit7`：`mode=request` 的语义判别位 —— `0` = 索要（等信用 / 索要缺失清单），`1` = 阶段切换（顺序流已走完）；见 11 章「传输阶段」 |
+| 传输阶段 | 传输分**初次发送阶段**（顺序流推进）与**对帐阶段**（按裁决补发），切换点由发送方显式声明；见 11 章「传输阶段」 |
 | reconcile_request / reconcile_response | 摘要对帐请求 / 应答；请求恒由**接收方**发布，应答恒由**发送方**发布（见 12 章） |
 | missing_count | 位图中尚未收到的 **symbol 精确总数**；未携带时由**存在标志位**表示 |
 | udp_ready | UDP 可用性就绪通知 |
@@ -71,7 +73,7 @@
 | upload_start / upload_accept | C→S / S→C | 上传会话建立 |
 | download_start / download_accept | C→S / S→C | 下载会话建立 |
 | udp_ready | S→C | UDP 可用性就绪通知 |
-| missing_chunks | 双向 | 两级缺失上报（`mode=report`，**接收方发布**：完全缺失块 + 部分缺失 symbol 掩码）/ 索要（`mode=request`，**发送方发布**） |
+| missing_chunks | 双向 | 两级缺失上报（`mode=report`，**接收方发布**，**按需出具**：收到 `mode=request` 时一份）/ 索要（`mode=request`，**发送方发布**；`flags.bit7` 区分「索要」与「阶段切换」） |
 | window_update | 双向（**接收方发布**） | 窗口推进信用：`generation` + `received_symbols` + `max_ok_payload`（见 06、11 章） |
 | progress_update | 双向 | 传输进度更新（单位：symbol 数；**接收方发布**） |
 | session_pause / session_abort | 双向 | 会话暂停 / 中止（`session_abort` 发布方受限，见 10 章） |

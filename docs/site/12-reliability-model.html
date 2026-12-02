@@ -22,8 +22,9 @@
   <div class="note blue">
     <strong>本章要点</strong>：可靠性由「<strong>信用 + 裁决 + 完整性校验 + 重传 + 中断恢复 + 完成与提交</strong>」多层构成。
     窗口推进由接收方 <code>window_update</code> 信用按收到量事件驱动；
-    当<strong>存在缺失</strong>时接收方<strong>必须</strong>至少每 50 ms 下发一次 <code>missing_chunks</code>
-    （<code>mode=report</code>）；发送方每 1000 ms 至少索要一次信用/裁决 ——
+    当<strong>存在缺失</strong>时接收方<strong>必须</strong>按需下发 <code>missing_chunks</code>
+    （<code>mode=report</code>，收到 <code>mode=request</code> 时一份，静默期至多 100 ms，<strong>不得</strong>周期下发）；
+    发送方每 1000 ms 至少索要一次信用/裁决 ——
     看门狗与保底轮询使用<strong>同一个</strong>索要规则。
     控制连接断开<strong>不得</strong>直接置为 <code>ABORTED</code>；文件级失配<strong>必须</strong>走恢复阶梯
     <strong>① 摘要对帐 → ② 复核轮 → ③ 中止</strong>，<strong>每一级至多一次</strong>。
@@ -87,11 +88,11 @@
     <div class="cell ruler-title">可靠性相关时间尺度 · 非等比示意</div>
 
     <div class="cell bitnum">t = 0</div>
-    <div class="cell bitnum">50 ms</div>
+    <div class="cell bitnum">≤100 ms</div>
     <div class="cell bitnum">1000 ms</div>
     <div class="cell bitnum">60 s</div>
 
-    <div class="cell half f-session">缺失裁决 50 ms · <strong>存在缺失时</strong>接收方至少每 50 ms 下发 <code>missing_chunks</code>（<code>mode=report</code>）；窗口推进由 <code>window_update</code> 信用按收到量事件驱动</div>
+    <div class="cell half f-session">缺失裁决<strong>按需出具</strong> · 收到发送方 <code>mode=request</code> 时下发一份 <code>missing_chunks</code>（<code>mode=report</code>），静默期至多 100 ms；<strong>不得</strong>周期下发（周期裁决会让同一批 symbol 反复重传，线路字节成倍放大）</div>
     <div class="cell half f-len">索要周期 1000 ms · 发送方每 1000 ms 至少索要一次信用/裁决（看门狗 / 保底轮询共用同一规则）</div>
 
     <div class="cell wide f-crc">会话活动超时 60 s · 无任何控制面交互或数据面活动 → 置为 <code>ABORTED</code> 并清理（09 章）</div>
@@ -100,7 +101,7 @@
 </div>
 
 <div class="caption">
-  三个时间尺度用途不同：缺失裁决周期驱动补发，索要周期是兜底，会话活动超时才终止会话；
+  三个时间尺度用途不同：缺失裁决按需出具（静默期约束），索要周期是兜底，会话活动超时才终止会话；
   窗口推进由按收到量事件驱动的信用承担，不受固定墙钟周期封顶。
 </div>
 
@@ -151,10 +152,10 @@
 <p><strong>推进依据：信用 + 裁决（规范性）</strong>：窗口推进由<strong>信用</strong>驱动 —— 接收方在收到新块时
 按 11 章「窗口推进信用」下发 <code>window_update</code>，其 <code>received_symbols</code> 构成推进依据；
 <code>missing_chunks</code>（<code>mode=report</code>）的 <code>missing_count</code> 同样构成信用。
-当本会话<strong>存在未收到的 symbol</strong> 时，接收方<strong>必须</strong>至少每 50ms 下发一次
-<code>missing_chunks</code>（<code>mode=report</code>）以便补发。
-缺失列表为空时<strong>不承担</strong>周期性推进职责，活性由 11 章判据第 4 条的 <strong>1000 ms</strong>
-索要机制保证。详见 11 章。</p>
+裁决（<code>mode=report</code>）<strong>只按需出具</strong> —— 接收方收到发送方的 <code>mode=request</code> 时
+才出具一份，<strong>不得</strong>周期下发（见 11 章「裁决的一问一答」）。
+发送方补完当前这批后再次索要，换取下一份，直至位图补齐。
+活性由 11 章判据第 4 条的 <strong>1000 ms</strong> 索要机制保证。详见 11 章。</p>
 <p><strong><code>direction = peer</code></strong>：上述机制完全复用；接收方/发送方的消息由 Server 在两条控制
 连接间中继。R1 是两段既有 upload/download，各自独立适用本章。</p>
 <p><code>missing_chunks</code> 的 <code>mode</code> 为 <code>enum8</code>（<code>0</code> = report、<code>1</code> = request）；
@@ -231,8 +232,8 @@
 为防止被 60 秒会话活动超时误判为空闲：</p>
 <ul>
 <li>接收方在 <code>VERIFY</code> / <code>COMMIT</code> 期间<strong>必须</strong>继续处理控制面：应答 <code>ping</code>，
-  并在收到 <code>missing_chunks</code>（<code>mode=request</code>）时于 <strong>50 ms</strong> 内以<strong>两级列表均为空</strong>的
-  <code>mode=report</code> 应答（与 <code>COMPLETED</code> 的应答义务相同，见 06 章）。
+  并在收到 <code>missing_chunks</code>（<code>mode=request</code>）时按静默期约束（<strong>至多 100 ms</strong> 后）
+  以 <code>mode=report</code> 应答（与 <code>COMPLETED</code> 的应答义务相同，见 06 章）。
   这些应答构成控制面活动，使既有活动超时继续充当「真正卡死」的兜底。</li>
 <li>文件级哈希与提交<strong>不得</strong>阻塞控制循环或心跳处理。</li>
 <li>待决的 <code>reconcile_request</code> <strong>必须</strong>在 <code>reconcile_timeout</code> 内收到应答。

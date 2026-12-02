@@ -283,7 +283,7 @@ Client **必须**把 `result` = `0`（fail）的会话视为**已终止**，
 ## 空洞块的补发
 
 `next_chunk_id` 只决定**顺序发送流**从哪里继续；位图中低于当前发送位置的空洞
-由周期下发的 `missing_chunks`（`mode=report`）负责指认：
+由 `missing_chunks`（`mode=report`）裁决负责指认：
 
 - 接收方**必须**在裁决中报告**全部**未收到的 symbol（完全缺失块 + 部分缺失掩码），
   而不只是从 `next_chunk_id` 开始的连续区间。

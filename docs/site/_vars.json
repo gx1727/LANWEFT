@@ -19,10 +19,6 @@
     "chapter": "13",
     "pattern": "`max_frame_len`\uff08([\\d.]+ MiB)"
   },
-  "report_interval": {
-    "chapter": "14",
-    "pattern": "(\\d+ms) \u53d1\u9001 `missing_chunks`"
-  },
   "progress_interval": {
     "chapter": "14",
     "pattern": "Client \u6bcf (\\d+ms) \u53d1\u5e03 `progress_update`"
@@ -261,7 +257,7 @@
   },
   "c12_arbitration_ms": {
     "chapter": "12",
-    "pattern": "\u81f3\u5c11\u6bcf (\\d+)ms \u4e0b\u53d1\u4e00\u6b21"
+    "pattern": "\\*\\*至多 (\\d+) ms\\*\\* 后"
   },
   "c12_poll_ms": {
     "chapter": "12",

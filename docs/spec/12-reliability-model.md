@@ -11,10 +11,10 @@
 **推进依据：信用 + 裁决（规范性）**：窗口推进由**信用**驱动 —— 接收方在收到新块时
 按 11 章「窗口推进信用」下发 `window_update`，其 `received_symbols` 构成推进依据；
 `missing_chunks`（`mode=report`）的 `missing_count` 同样构成信用。
-当本会话**存在未收到的 symbol** 时，接收方**必须**至少每 50ms 下发一次
-`missing_chunks`（`mode=report`）以便补发。
-缺失列表为空时**不承担**周期性推进职责，活性由 11 章判据第 4 条的 **1000 ms**
-索要机制保证。详见 11 章。
+裁决（`mode=report`）**只按需出具** —— 接收方收到发送方的 `mode=request` 时
+才出具一份，**不得**周期下发（见 11 章「裁决的一问一答」）。
+发送方补完当前这批后再次索要，换取下一份，直至位图补齐。
+活性由 11 章判据第 4 条的 **1000 ms** 索要机制保证。详见 11 章。
 
 **`direction = peer`**：上述机制完全复用；接收方/发送方的消息由 Server 在两条控制
 连接间中继。R1 是两段既有 upload/download，各自独立适用本章。
@@ -98,8 +98,8 @@
 为防止被 60 秒会话活动超时误判为空闲：
 
 - 接收方在 `VERIFY` / `COMMIT` 期间**必须**继续处理控制面：应答 `ping`，
-  并在收到 `missing_chunks`（`mode=request`）时于 **50 ms** 内以**两级列表均为空**的
-  `mode=report` 应答（与 `COMPLETED` 的应答义务相同，见 06 章）。
+  并在收到 `missing_chunks`（`mode=request`）时按静默期约束（**至多 100 ms** 后）
+  以 `mode=report` 应答（与 `COMPLETED` 的应答义务相同，见 06 章）。
   这些应答构成控制面活动，使既有活动超时继续充当「真正卡死」的兜底。
 - 文件级哈希与提交**不得**阻塞控制循环或心跳处理。
 - 待决的 `reconcile_request` **必须**在 `reconcile_timeout` 内收到应答。

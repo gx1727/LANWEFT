@@ -28,9 +28,9 @@
       并<strong>必须</strong>同时遵守连接级的 <code>connection_window</code>
     </div>
     <div class="cell wide f-muted dl-msg">
-      <b>4 缺失重传</b>：Client 每 {{VAR:report_interval}} 发送 <code>missing_chunks</code>
-      （<code>mode=report</code>）→ Server 按 11 章补发缺失块；
-      收到 Server 的 <code>missing_chunks</code>（<code>mode=request</code>）时，
+      <b>4 缺失重传</b>：Client 收到 Server 的 <code>missing_chunks</code>（<code>mode=request</code>）时
+      按需出具 <code>missing_chunks</code>（<code>mode=report</code>，<strong>不得</strong>周期下发）→
+      Server 按 11 章补发缺失块，补完后再索要换取下一份；
       Client <strong>必须</strong>在 {{VAR:reply_deadline}} 内应答
     </div>
     <div class="cell wide f-muted dl-msg">

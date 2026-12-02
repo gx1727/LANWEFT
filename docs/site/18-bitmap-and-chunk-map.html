@@ -181,8 +181,12 @@
 <li>单条中的<strong>部分缺失块</strong>条目（<code>partial[]</code>）<strong>不得超过 1024 条</strong>；
   每条 12 字节（<code>chunk_id</code> u32 + <code>received_mask</code> u64，bit=1 表示已收到；与块内位图同语义），
   1024 条 = <strong>12 KiB</strong>。</li>
+<li><strong>单份裁决的实际条数（规范性）</strong>：接收方出具的裁决<strong>不得</strong>列出超过
+  <strong>512</strong> 条完全缺失块、<strong>256</strong> 条部分缺失块。上述 4096 / 1024 是<strong>线上格式上限</strong>
+  （解码必须容忍），裁决的实际条数是<strong>补发节奏</strong>问题 ——
+  一份裁决列得越多，发送方一次性补发的洪峰越大，接收端缓冲越容易被灌爆。</li>
 <li>接收方<strong>必须</strong>按索引升序<strong>分批下发</strong>缺失：
-  一批被补齐后，下一批在随后的裁决周期中下发。</li>
+  一批被补齐后，下一批在随后的<strong>索要</strong>中下发（见 11 章「裁决的一问一答」）。</li>
 <li>载荷中的 <code>missing_count</code> 字段给出位图中<strong>尚未收到</strong>的 <strong>symbol 精确总数</strong>，
   用于发送方判断是否还有后续批次<strong>并推算在途量</strong>（见 11 章判据第 3 条）；
   对端<strong>未携带</strong>该字段时（<code>flags.bit0 = 0</code>，此时该字段<strong>必须</strong>为 <code>0</code>），
