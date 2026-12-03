@@ -84,6 +84,7 @@
 | peer_relay_plan | S→C | R1 预选中转计划（两段既有会话） |
 | peer_transport_switch | S→C | direct ⇄ relay_r2 中途切换（新端点；不改 session_id/方向/generation） |
 | peer_complete | 双向（接收方发布） | C↔C 完成消息，经 Server 中继 |
+| device_list / device_list_ack | C→S / S→C | 设备清单查询与应答（「同事雷达」的数据源；只读，不创建会话） |
 | asset_recall / asset_recall_complete | C→S / S→C | 资产撤回请求与回执 |
 | ping / pong | 双向 | 心跳与应答（10 秒周期，30 秒空闲超时） |
 

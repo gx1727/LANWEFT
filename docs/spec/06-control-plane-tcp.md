@@ -438,7 +438,9 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 | `0x21` | peer_relay_plan | Server→Client | R1 预选中转计划（两段会话） |
 | `0x22` | peer_complete | 双向 | C↔C 完成；**恒由接收方发布**，经 Server 中继 |
 | `0x23` | peer_transport_switch | Server→Client | direct ⇄ relay_r2 中途切换；携带新端点 |
-| `0x00`、`0x24`–`0xFF` | — | — | **保留**，接收方必须按「未识别消息必须忽略」处理 |
+| `0x24` | device_list | Client→Server | 查询设备清单（「同事雷达」的数据源） |
+| `0x25` | device_list_ack | Server→Client | 设备清单查询应答 |
+| `0x00`、`0x26`–`0xFF` | — | — | **保留**，接收方必须按「未识别消息必须忽略」处理 |
 
 > **方向标注约定**：标记为「双向」的消息，其**发布方由会话方向决定**：
 > `missing_chunks`（`mode=report`）、`progress_update` 与 `window_update` 由**接收方**发布；
@@ -1186,6 +1188,47 @@ Server **必须**校验消息的发布方确实是该会话的对应角色；越
 - 任一方未在超时内完成重绑定，Server **必须**以 `session_abort`
   （`reason` = `PEER_RELAY_UNAVAILABLE` 或 `TIMEOUT_NO_ACTIVITY`）终止。
 
+### device_list（`0x24`）
+
+**定长区（4 字节）**
+
+| 偏移 | 大小 | 字段 | 类型 | 说明 |
+|------|------|------|------|------|
+| 0 | 1 | flags | u8 | bit0 = 只列在线设备 |
+| 1 | 3 | reserved | 3×u8 | 保留 |
+
+无变长区。
+
+**语义（规范性）**：
+
+- 恒由 **Client** 发布；查询 Server 侧的设备清单。
+- 这是**只读**查询：**不创建**任何传输会话（与 `material_list` 同性质）。
+- 用途是「同事雷达」：Client 由此得知有哪些设备可作 C↔C peer 对端。
+- `flags` 的 bit0 置位时，Server **只**返回在线设备。
+
+### device_list_ack（`0x25`）
+
+**变长区（顺序固定）**
+
+1. `count`（u32，4 字节）：设备记录数。
+2. `devices[]`：`count` 条设备记录记录（格式见「设备记录」）。
+
+### 设备记录（设备清单用）
+
+每条设备记录由**定长字段 + 自描述变长字段**组成，顺序固定：
+
+1. `device_id`（`str`：u16 长度 + UTF-8 字节，不含 NUL）。
+2. `flags`（u8，1 字节）：bit0 = **设备在线**；bit1-7 保留。
+3. `connections`（u32，4 字节）：该设备的当前连接数。
+4. `last_seen`（u64，8 字节）：最近出现时刻（UTC 秒）。
+
+**语义（规范性）**：
+
+- 恒由 **Server** 发布，作为 `device_list` 的应答。
+- Server **只**返回设备标识、在线状态、连接数与最近出现时刻；
+  **不得**返回控制连接地址、数据面端点、令牌或素材记录。
+- 清单是**快照**：不订阅变化；Client 需要刷新时重新查询。
+
 ### session_pause（`0x0E`）
 
 **定长区（8 字节）**
@@ -1549,6 +1592,9 @@ Client 可用 `file_hash` 单独定位，也可用 `asset_id` 精确定位到某
 25. **peer 与 transport**：`transport` 支持 `direct` 与 `relay_r2`；Server **可以**在会话中途
     通过 `peer_transport_switch` 切换（direct ⇄ relay_r2），切换**不**改变 `session_id`、
     方向或 generation，位图/临时文件保留。
+26. **设备清单查询**：`device_list` / `device_list_ack` 是**只读**查询，
+    **不创建**任何传输会话（与 `material_list` 同性质）。Server **只**返回
+    设备标识与在线状态，**不得**泄露地址、令牌或素材。
 
 ## 与状态机关系
 

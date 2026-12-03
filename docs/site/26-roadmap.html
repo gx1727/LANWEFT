@@ -483,6 +483,11 @@
 </tr>
 <tr>
 <td>—</td>
+<td><strong>设备清单查询（device_list）</strong>：新增 <code>device_list</code>（<code>0x24</code>，Client→Server，定长 4 字节：<code>flags</code> bit0 = 只列在线设备 + 3 字节保留）与 <code>device_list_ack</code>（<code>0x25</code>，Server→Client，变长：<code>count</code> + 设备记录数组，每条为 <code>str</code> device_id + u8 flags（bit0 = 在线）+ u32 connections + u64 last_seen）。用途是「同事雷达」：Client 由此得知有哪些设备可作 C↔C peer 对端 —— 此前客户端协议<strong>没有</strong>设备列表消息，管理面 <code>GET /api/devices</code> 需管理员凭据，客户端拿不到。约束：查询<strong>只读</strong>、<strong>不创建</strong>任何传输会话（与 <code>material_list</code> 同性质）；Server <strong>只</strong>返回设备标识、在线状态、连接数与最近出现时刻，<strong>不得</strong>返回地址、端点、令牌或素材记录；清单是<strong>快照</strong>，不订阅变化。保留区间由 <code>0x24</code>–<code>0xFF</code> 收窄为 <code>0x26</code>–<code>0xFF</code>。<strong>版本号不变</strong>（变更以本记录为准）</td>
+<td>02、06、09、26、99</td>
+</tr>
+<tr>
+<td>—</td>
 <td><strong>统一掩码语义</strong>：块内位图与 <code>missing_chunks.partial[]</code> 统一为「<strong>bit=1 已收到</strong>」，字段 <code>missing_mask</code> 更名为 <code>received_mask</code>；发送方以 <code>missing = full_mask ^ received_mask</code> 求缺失，并校验 <code>received_mask</code> 非零、非满、无越界位（<code>bit ≥ S_chunk</code> 即 <code>SERIALIZATION_ERROR</code>）。避免「已收到 / 缺失」两套相反语义导致实现错误。<strong>版本号不变</strong>（变更以本记录为准）</td>
 <td>02、06、12、14、18、26、99、site</td>
 </tr>

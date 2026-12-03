@@ -1144,7 +1144,19 @@ RESYNC（仅诊断，不恢复协议状态机）
 <td>direct ⇄ relay_r2 中途切换；携带新端点</td>
 </tr>
 <tr>
-<td><code>0x00</code>、<code>0x24</code>–<code>0xFF</code></td>
+<td><code>0x24</code></td>
+<td>device_list</td>
+<td>Client→Server</td>
+<td>查询设备清单（「同事雷达」的数据源）</td>
+</tr>
+<tr>
+<td><code>0x25</code></td>
+<td>device_list_ack</td>
+<td>Server→Client</td>
+<td>设备清单查询应答</td>
+</tr>
+<tr>
+<td><code>0x00</code>、<code>0x26</code>–<code>0xFF</code></td>
 <td>—</td>
 <td>—</td>
 <td><strong>保留</strong>，接收方必须按「未识别消息必须忽略」处理</td>
@@ -3239,6 +3251,64 @@ R1 不建立 <code>direction = peer</code> 的数据面；它是两段既有会�
 <li>任一方未在超时内完成重绑定，Server <strong>必须</strong>以 <code>session_abort</code>
   （<code>reason</code> = <code>PEER_RELAY_UNAVAILABLE</code> 或 <code>TIMEOUT_NO_ACTIVITY</code>）终止。</li>
 </ul>
+<h3>device_list（<code>0x24</code>）</h3>
+<p><strong>定长区（4 字节）</strong></p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>偏移</th>
+<th>大小</th>
+<th>字段</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>1</td>
+<td>flags</td>
+<td>u8</td>
+<td>bit0 = 只列在线设备</td>
+</tr>
+<tr>
+<td>1</td>
+<td>3</td>
+<td>reserved</td>
+<td>3×u8</td>
+<td>保留</td>
+</tr>
+</tbody>
+</table></div>
+<p>无变长区。</p>
+<p><strong>语义（规范性）</strong>：</p>
+<ul>
+<li>恒由 <strong>Client</strong> 发布；查询 Server 侧的设备清单。</li>
+<li>这是<strong>只读</strong>查询：<strong>不创建</strong>任何传输会话（与 <code>material_list</code> 同性质）。</li>
+<li>用途是「同事雷达」：Client 由此得知有哪些设备可作 C↔C peer 对端。</li>
+<li><code>flags</code> 的 bit0 置位时，Server <strong>只</strong>返回在线设备。</li>
+</ul>
+<h3>device_list_ack（<code>0x25</code>）</h3>
+<p><strong>变长区（顺序固定）</strong></p>
+<ol>
+<li><code>count</code>（u32，4 字节）：设备记录数。</li>
+<li><code>devices[]</code>：<code>count</code> 条设备记录记录（格式见「设备记录」）。</li>
+</ol>
+<h3>设备记录（设备清单用）</h3>
+<p>每条设备记录由<strong>定长字段 + 自描述变长字段</strong>组成，顺序固定：</p>
+<ol>
+<li><code>device_id</code>（<code>str</code>：u16 长度 + UTF-8 字节，不含 NUL）。</li>
+<li><code>flags</code>（u8，1 字节）：bit0 = <strong>设备在线</strong>；bit1-7 保留。</li>
+<li><code>connections</code>（u32，4 字节）：该设备的当前连接数。</li>
+<li><code>last_seen</code>（u64，8 字节）：最近出现时刻（UTC 秒）。</li>
+</ol>
+<p><strong>语义（规范性）</strong>：</p>
+<ul>
+<li>恒由 <strong>Server</strong> 发布，作为 <code>device_list</code> 的应答。</li>
+<li>Server <strong>只</strong>返回设备标识、在线状态、连接数与最近出现时刻；
+  <strong>不得</strong>返回控制连接地址、数据面端点、令牌或素材记录。</li>
+<li>清单是<strong>快照</strong>：不订阅变化；Client 需要刷新时重新查询。</li>
+</ul>
 <h3>session_pause（<code>0x0E</code>）</h3>
 <p><strong>定长区（8 字节）</strong></p>
 <div class="card"><table>
@@ -4058,6 +4128,9 @@ Client 可用 <code>file_hash</code> 单独定位，也可用 <code>asset_id</co
 <li><strong>peer 与 transport</strong>：<code>transport</code> 支持 <code>direct</code> 与 <code>relay_r2</code>；Server <strong>可以</strong>在会话中途
     通过 <code>peer_transport_switch</code> 切换（direct ⇄ relay_r2），切换<strong>不</strong>改变 <code>session_id</code>、
     方向或 generation，位图/临时文件保留。</li>
+<li><strong>设备清单查询</strong>：<code>device_list</code> / <code>device_list_ack</code> 是<strong>只读</strong>查询，
+    <strong>不创建</strong>任何传输会话（与 <code>material_list</code> 同性质）。Server <strong>只</strong>返回
+    设备标识与在线状态，<strong>不得</strong>泄露地址、令牌或素材。</li>
 </ol>
 <h2>与状态机关系</h2>
 <ul>
