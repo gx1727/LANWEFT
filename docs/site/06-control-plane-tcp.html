@@ -167,8 +167,8 @@
         <tr><td class="num">0x13</td><td class="mono">pong</td><td>双向</td><td class="num">8 B</td><td class="mono">—</td><td>心跳应答</td></tr>
         <tr><td class="num">0x14</td><td class="mono">reconcile_request</td><td>双向<br><span class="c-muted">接收方发布</span></td><td class="num">16 B</td><td class="mono">ranges[]</td><td>摘要对帐请求（逐区间比对摘要）</td></tr>
         <tr><td class="num">0x15</td><td class="mono">reconcile_response</td><td>双向<br><span class="c-muted">发送方发布</span></td><td class="num">16 B</td><td class="mono">digests[]</td><td>摘要对帐应答（各区间摘要）</td></tr>
-        <tr><td class="num">0x16</td><td class="mono">material_available</td><td>Server→Client</td><td class="num">8 B</td><td class="mono">entries[]</td><td>共享清单变更通知（预置素材）</td></tr>
-        <tr><td class="num">0x17</td><td class="mono">material_list</td><td>Client→Server</td><td class="num">16 B</td><td class="mono">—</td><td>查询共享清单（预置素材）</td></tr>
+        <tr><td class="num">0x16</td><td class="mono">material_available</td><td>Server→Client</td><td class="num">8 B</td><td class="mono">entries[]</td><td>共享清单变更通知</td></tr>
+        <tr><td class="num">0x17</td><td class="mono">material_list</td><td>Client→Server</td><td class="num">16 B</td><td class="mono">—</td><td>查询共享清单</td></tr>
         <tr><td class="num">0x18</td><td class="mono">material_list_ack</td><td>Server→Client</td><td class="num">16 B</td><td class="mono">entries[]</td><td>共享清单查询应答</td></tr>
         <tr><td class="num">0x19</td><td class="mono">delivery_offer</td><td>Server→Client</td><td class="num">48 B</td><td class="mono">file_hash, file_name</td><td>主动投递提议（携带全套会话参数）</td></tr>
         <tr><td class="num">0x1A</td><td class="mono">delivery_response</td><td>Client→Server</td><td class="num">12 B</td><td class="mono">code, file_hash</td><td>投递应答（接受 / 拒绝）</td></tr>
@@ -1063,13 +1063,13 @@ RESYNC（仅诊断，不恢复协议状态机）
 <td><code>0x16</code></td>
 <td>material_available</td>
 <td>Server→Client</td>
-<td>共享清单变更通知（预置素材）</td>
+<td>共享清单变更通知</td>
 </tr>
 <tr>
 <td><code>0x17</code></td>
 <td>material_list</td>
 <td>Client→Server</td>
-<td>查询共享清单（预置素材）</td>
+<td>查询共享清单</td>
 </tr>
 <tr>
 <td><code>0x18</code></td>
@@ -1176,7 +1176,7 @@ RESYNC（仅诊断，不恢复协议状态机）
 <code>delivery_response</code> 恒由 <strong>Client</strong> 发布（见 09 章「主动投递」）。</p>
 <p><strong>共享清单消息的发布方（规范性）</strong>：<code>material_available</code> 与 <code>material_list_ack</code>
 恒由 <strong>Server</strong> 发布，<code>material_list</code> 恒由 <strong>Client</strong> 发布
-（见 09 章「预置素材与共享清单」）。</p>
+（见 09 章「素材可见性与共享清单」）。</p>
 <p><strong>摘要对帐消息的发布方（规范性）</strong>：<code>reconcile_request</code> 恒由<strong>接收方</strong>发布，
 <code>reconcile_response</code> 恒由<strong>发送方</strong>发布。
 上传方向为 Server → Client；下载方向为 Client → Server（见 12 章）。</p>
@@ -1581,7 +1581,7 @@ RESYNC（仅诊断，不恢复协议状态机）
 <td>1</td>
 <td>flags</td>
 <td>u8</td>
-<td>bit0 = <code>session_id</code> 有效；bit1-7 保留</td>
+<td>bit0 = <code>session_id</code> 有效；bit1 = <strong>共享</strong>（该素材对所有已认证设备可见）；bit2-7 保留</td>
 </tr>
 <tr>
 <td>25</td>
@@ -1597,6 +1597,11 @@ RESYNC（仅诊断，不恢复协议状态机）
 <li><code>file_hash</code>：<code>hash32</code>。文件内容的 Blake3 摘要。</li>
 <li><code>file_name</code>：<code>str</code>。文件名（UTF-8）。</li>
 </ol>
+<p><strong>共享标志（规范性）</strong>：<code>flags.bit1 = 1</code> 表示该素材<strong>声明为共享</strong> ——
+上传完成后它对<strong>所有已认证设备</strong>可见、可拉取；<code>flags.bit1 = 0</code> 表示
+<strong>私有</strong>，仅归属方可见、可拉取。归属方<strong>始终</strong>保留撤回权，
+无论该素材是否共享（见 09 章「素材可见性与共享清单」）。
+该标志在 <code>upload_start</code> 时确定，素材记录建立后<strong>不得</strong>变更。</p>
 <h3>upload_accept（<code>0x04</code>）</h3>
 <p><strong>定长区（32 字节）</strong></p>
 <div class="card"><table>
@@ -3703,7 +3708,21 @@ Client 可用 <code>file_hash</code> 单独定位，也可用 <code>asset_id</co
 </tr>
 <tr>
 <td>28</td>
-<td>4</td>
+<td>1</td>
+<td>flags</td>
+<td>u8</td>
+<td>bit0 = <strong>共享</strong>（该素材对所有已认证设备可见）；bit1-7 保留</td>
+</tr>
+<tr>
+<td>29</td>
+<td>1</td>
+<td>owner_len</td>
+<td>u8</td>
+<td><code>owner_device_id</code> 字节数（UTF-8，不含 NUL）</td>
+</tr>
+<tr>
+<td>30</td>
+<td>2</td>
 <td>reserved</td>
 <td>—</td>
 <td>保留</td>
@@ -3711,10 +3730,15 @@ Client 可用 <code>file_hash</code> 单独定位，也可用 <code>asset_id</co
 </tbody>
 </table></div>
 <p>紧随定长区之后依次是：<code>file_hash</code>（<code>hash32</code>，32 字节）、
-<code>file_name</code>（<code>name_len</code> 字节）、<code>asset_id</code>（<code>asset_id_len</code> 字节）。</p>
+<code>file_name</code>（<code>name_len</code> 字节）、<code>asset_id</code>（<code>asset_id_len</code> 字节）、
+<code>owner_device_id</code>（<code>owner_len</code> 字节）。</p>
 <ul>
 <li><code>seq</code> <strong>必须</strong>在 Server 侧<strong>全局单调递增</strong>且<strong>不复用</strong>（见 09 章）。</li>
 <li><code>asset_id</code> 长度<strong>必须</strong>为 0 或大于 0（空串表示无素材记录标识）。</li>
+<li><code>flags.bit0 = 1</code> 表示该素材为<strong>共享素材记录</strong>（对所有已认证设备可见）；
+  <code>flags.bit0 = 0</code> 表示<strong>私有</strong>（仅归属方可见）。</li>
+<li><code>owner_device_id</code> 为空串时表示该素材归 <strong>Server</strong> 所有（预置素材）；
+  否则为素材的<strong>归属 <code>device_id</code></strong>（见 09 章「素材可见性与共享清单」）。</li>
 </ul>
 <h3>material_available（<code>0x16</code>）</h3>
 <p><strong>定长区（8 字节）</strong></p>

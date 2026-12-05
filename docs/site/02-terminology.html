@@ -167,11 +167,13 @@
 <li><code>file_exists</code>（bool，u8 编码：<code>0</code> = 假、<code>1</code> = 真）：秒传标志；
   已授权引用且既有内容校验通过时为 <code>1</code>（见 09、10 章）</li>
 <li><code>asset_id</code>（str）：Server 为素材记录分配的标识（见 06 章）</li>
-<li><strong>私有素材记录</strong>：由客户端上传产生、归属于该 <code>device_id</code> 的素材记录；
-  仅归属方可拉取与撤回（见 09 章）</li>
+<li><strong>私有素材记录</strong>：由客户端上传产生、归属于该 <code>device_id</code> 且<strong>未声明共享</strong>的素材记录；
+  仅归属方可列举、拉取与撤回（见 09 章）</li>
+<li><strong>共享素材记录</strong>：由客户端上传产生、归属于该 <code>device_id</code> 且<strong>声明共享</strong>的素材记录；
+  所有已认证设备均可列举与拉取，归属方仍可撤回（见 09 章）</li>
 <li><strong>预置素材记录</strong>：由 Server 创建、归 Server 所有的素材记录；
-  构成<strong>共享清单</strong>，所有已认证设备均可列举与拉取，但不可撤回（见 09 章）</li>
-<li><strong>共享清单</strong>（catalog）：Server 侧全部<strong>预置素材记录</strong>的集合；
+  所有已认证设备均可列举与拉取，但不可撤回（见 09 章）</li>
+<li><strong>共享清单</strong>（catalog）：Server 侧全部<strong>共享素材记录</strong>与<strong>预置素材记录</strong>的集合；
   通过 <code>material_list</code> 查询、通过 <code>material_available</code> 通知变更（见 09 章）</li>
 <li><code>seq</code>（u64）：共享清单条目的<strong>单调递增</strong>序号；
   Client 的增量水位与分页游标（见 09 章）</li>

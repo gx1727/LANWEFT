@@ -44,8 +44,8 @@
 | udp_ready | UDP 可用性就绪通知 |
 | file_hash | 文件哈希，**32 字节原始 Blake3 摘要**（hash32，非十六进制串） |
 | asset_id | 素材记录标识（Server 分配） |
-| 私有 / 预置素材记录 | 客户端上传产生（归属该 device_id）/ Server 创建（所有已认证设备可拉取）；见 09 章 |
-| 共享清单 | Server 侧全部预置素材记录的集合；`material_list` 查询、`material_available` 通知（见 09 章） |
+| 私有 / 共享 / 预置素材记录 | 客户端上传产生（归属该 device_id）/ 客户端上传并声明共享（所有已认证设备可拉取）/ Server 创建（所有已认证设备可拉取）；见 09 章 |
+| 共享清单 | Server 侧全部共享素材记录与预置素材记录的集合；`material_list` 查询、`material_available` 通知（见 09 章） |
 | material_available / material_list / material_list_ack | 共享清单变更通知 / 清单查询 / 查询应答（见 06 章） |
 | delivery_offer / delivery_response | 主动投递提议（Server 发布，携带全套会话参数）/ 投递应答（Client 发布，接受或拒绝）；见 09 章 |
 | window | 滑动窗口大小（**会话级在途 symbol 上限**，Server 下发，Client 不得修改） |
@@ -86,6 +86,9 @@
 | peer_complete | 双向（接收方发布） | C↔C 完成消息，经 Server 中继 |
 | device_list / device_list_ack | C→S / S→C | 设备清单查询与应答（「同事雷达」的数据源；只读，不创建会话） |
 | asset_recall / asset_recall_complete | C→S / S→C | 资产撤回请求与回执 |
+| asset_set_visibility / asset_set_visibility_complete | C→S / S→C | 可见性变更请求与回执（归属方改自己的素材；见 09 章「变更可见性」） |
+| visibility | — | 素材可见性枚举：`0` 私有、`1` 共享、其余预留（见 06 章「可见性枚举」） |
+| capabilities | — | `login_ack` 的 Server 能力位图；bit0 = 支持 `asset_set_visibility`（见 06 章「能力位」） |
 | ping / pong | 双向 | 心跳与应答（10 秒周期，30 秒空闲超时） |
 
 ## 章节索引

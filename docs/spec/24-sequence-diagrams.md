@@ -171,14 +171,14 @@ Client                                        Server
 - 方向恒为 **download**：完成消息恒由接收方发布
 - 传输过程与普通下载**完全一致**（位图 / 裁决 / 恢复 / 提交全部复用）
 
-### 共享清单与拉取（预置素材）
+### 共享清单与拉取
 
 ```
 Client                                        Server
   |--- material_list {since_seq=0} ----------->|   查询共享清单
   |<-- material_list_ack {entries[], 末批} ----|   分批返回，seq 单调递增
   |                                            |
-  |    （Server 预置新素材时可主动通知）        |
+  |    （清单变化时可主动通知）                  |
   |<-- material_available {entries[]} ---------|   至少一次，可能丢失
   |                                            |
   |--- download_start {file_hash, ...} ------>|   复用既有下载流程
@@ -189,6 +189,26 @@ Client                                        Server
 
 - 通知**不保证送达**：Client **必须**另行查询 `material_list`。
 - 拉取路径**不引入任何新机制** —— 与普通下载完全一致。
+
+### 共享素材的上传与拉取
+
+```
+C1（上传方）              S                       C2（其他设备）
+  |--- upload_start {共享标志} -->|                |
+  |<-- upload_accept {session_id} --|                |
+  |============== UDP 数据面 =======>|                |
+  |<-- upload_complete {asset_id} --|                |
+  |                                     |<-- material_list -----|
+  |                                     |<-- material_list_ack -|   条目带可见性与归属 device_id
+  |                                     |--- download_start --->|
+  |                                     |<-- download_accept ----|
+  |                                     |<=== UDP 数据面 =======>|
+```
+
+- 共享标志在 `upload_start` 时确定；**归属方**之后可以通过 `asset_set_visibility`（`0x26`）
+  变更可见性（见 09 章「变更可见性」）。变更不重分配 `seq`，非归属方可能在
+  下次**全量**查询前仍看到旧可见性。
+- C2 拉取共享素材**完全复用**既有下载流程（数据面 / 位图 / 裁决 / 恢复）。
 
 ### 下载对称
 

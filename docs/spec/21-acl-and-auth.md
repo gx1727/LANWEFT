@@ -39,12 +39,17 @@
    各自与对应控制连接绑定一致。
    不一致**必须**以 `session_abort`（`reason` = `ACL_DENY`）拒绝。
 3. **资源级**：素材记录（`asset_id`）的所有权由 Server 维护；
-   `asset_recall` **必须**校验发起方的 `device_id` 对该记录的所有权，
+   `asset_recall` 与 `asset_set_visibility` **必须**校验发起方的 `device_id` 对该记录的所有权，
    越权时回 `code = ACL_DENY`（见 06 章）。
-4. **共享清单级**：**预置素材记录**的归属者是 Server，
-   **所有已认证设备**都可以列举（`material_list`）与拉取（`download_start`），
-   但**不得**撤回 —— 对预置素材记录发布 `asset_recall`
-   **必须**以 `ACL_DENY` 拒绝（见 09 章「预置素材与共享清单」）。
+   归属方**始终**保留撤回权 —— 素材是否共享**不改变**撤回权的归属，
+   也**不改变**变更可见性的权限归属
+   （见 09 章「素材可见性与共享清单」「变更可见性」）。
+4. **共享清单级**：**共享素材记录**与**预置素材记录**对
+   **所有已认证设备**可见、可列举（`material_list`）与拉取（`download_start`）；
+   **私有素材记录**只对归属方可见。
+   预置素材记录的归属者是 Server，**不得**撤回、**不得**变更可见性 ——
+   对预置素材记录发布 `asset_recall` 或 `asset_set_visibility`
+   **必须**以 `ACL_DENY` 拒绝（见 09 章「素材可见性与共享清单」）。
 
 ## C↔C peer 授权（规范性）
 
@@ -58,8 +63,9 @@
   数据面使用 Server 签发的 `transfer_token` 作为**会话根秘密**：
   lv1 直接作 PROBE token，lv2/lv3 派生 `probe_token` / `traffic_key`（见 07、20 章）。
 - R1 的中转素材/授权**必须**绑定 `transfer_id` 与 grant，完成后回收；
-  **不得**让接收方凭 `file_hash` 越权访问其他私有素材。
-- 私有素材归属不因 peer 传输改变；Server 侧归属仍按上传 `device_id`。
+  **不得**让接收方凭 `file_hash` 越权访问其他设备的私有素材。
+- 素材归属不因 peer 传输改变；Server 侧归属仍按上传 `device_id`，
+  可见性（私有 / 共享）亦不变（见 09 章）。
 
 ## 传输安全（规范性）
 

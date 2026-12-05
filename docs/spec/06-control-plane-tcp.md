@@ -286,6 +286,11 @@ RESYNC（仅诊断，不恢复协议状态机）
 - 扩展区是后续版本新增字段的落点：**新增字段只能追加在扩展区**，
   既有字段的偏移与大小**不得**变更。
 - 因此**同一 `msg_type` 的定长区一旦发布即冻结**。
+- **内联重复记录例外（规范性）**：对**内联重复记录**（如 `material_available` /
+  `material_list_ack` 的 `entries[]`，各条背靠背、无独立长度前缀），
+  新增字段**不得**追加在每条记录尾部 —— 旧解码器会把追加字节误读为**下一条**的起始字节，
+  导致整批错位。此类记录新增字段**必须**使用记录内既有的 `reserved` 区
+  （见「帧级错误处理」中「记录内 `reserved` 非 0 必须忽略」）。
 
 ### TCP 特有约束（规范性）
 
@@ -341,6 +346,27 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 | `state` | `0` INIT、`1` NEGOTIATING、`2` TRANSFERRING、`3` PAUSED、`4` VERIFY、`5` COMMIT、`6` COMPLETED、`7` ABORTED（见 10 章） |
 | `missing_chunks.mode` | `0` = report，`1` = request |
 | `proto_version` | 三个 `u8`：`major` / `minor` / `patch`，按 major → minor → patch 逐段数值比较（见 08 章「版本比较规则」） |
+| `visibility` | `0` = PRIVATE、`1` = SHARED、`2`–`127` 预留（`2` 规划为部门、`3` 为组织）、`128`–`255` 非法；见「可见性枚举」 |
+
+### 可见性枚举（规范性）
+
+素材记录的**可见性**用一个 `enum8` 表达，决定谁能列举、谁能拉取它。
+
+| 值 | 名称 | 可见范围 / 可拉取者 |
+|----|------|---------------------|
+| `0` | `PRIVATE` | 仅归属方 |
+| `1` | `SHARED` | 所有已认证设备 |
+| `2`–`127` | 预留 | 供未来权限模型（`2` = 部门、`3` = 组织，**仅为规划**，当前非规范） |
+| `128`–`255` | 非法 | 接收方**必须**按 `PRIVATE` 处理，**应当**记日志 |
+
+- **与旧 `shared` 标志的关系（规范性）**：凡承载可见性的旧字段
+  （`upload_start.flags.bit1`、素材条目记录 `flags.bit0`）**必须**等于
+  `(visibility == SHARED)`。据此，不认识新枚举值的旧接收方**至多**把
+  「部门 / 组织」读成「私有」，**不得**读成「共享」—— 降级方向为 **fail closed**。
+- **未知值（规范性）**：接收方读到 `128`–`255` 或任何未定义的预留值时，
+  **必须**按 `PRIVATE` 处理；**不得**因未知枚举值丢弃帧或断开连接。
+- **预置素材不是一种可见性**：它由「`owner_device_id` 为空串」推导（归 Server），
+  与可见性正交（见 09 章）。
 
 ### 记录内联字符串（说明）
 
@@ -424,8 +450,8 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 | `0x13` | pong | 双向 | 心跳应答 |
 | `0x14` | reconcile_request | 双向 | 摘要对帐请求（**发布方恒为接收方**） |
 | `0x15` | reconcile_response | 双向 | 摘要对帐应答（**发布方恒为发送方**） |
-| `0x16` | material_available | Server→Client | 共享清单变更通知（预置素材） |
-| `0x17` | material_list | Client→Server | 查询共享清单（预置素材） |
+| `0x16` | material_available | Server→Client | 共享清单变更通知 |
+| `0x17` | material_list | Client→Server | 查询共享清单 |
 | `0x18` | material_list_ack | Server→Client | 共享清单查询应答 |
 | `0x19` | delivery_offer | Server→Client | 主动投递提议（携带全套会话参数） |
 | `0x1A` | delivery_response | Client→Server | 投递应答（接受 / 拒绝） |
@@ -440,7 +466,9 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 | `0x23` | peer_transport_switch | Server→Client | direct ⇄ relay_r2 中途切换；携带新端点 |
 | `0x24` | device_list | Client→Server | 查询设备清单（「同事雷达」的数据源） |
 | `0x25` | device_list_ack | Server→Client | 设备清单查询应答 |
-| `0x00`、`0x26`–`0xFF` | — | — | **保留**，接收方必须按「未识别消息必须忽略」处理 |
+| `0x26` | asset_set_visibility | Client→Server | 变更自己上传的素材的可见性 |
+| `0x27` | asset_set_visibility_complete | Server→Client | 可见性变更回执 |
+| `0x00`、`0x28`–`0xFF` | — | — | **保留**，接收方必须按「未识别消息必须忽略」处理 |
 
 > **方向标注约定**：标记为「双向」的消息，其**发布方由会话方向决定**：
 > `missing_chunks`（`mode=report`）、`progress_update` 与 `window_update` 由**接收方**发布；
@@ -457,7 +485,10 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 >
 > **共享清单消息的发布方（规范性）**：`material_available` 与 `material_list_ack`
 > 恒由 **Server** 发布，`material_list` 恒由 **Client** 发布
-> （见 09 章「预置素材与共享清单」）。
+> （见 09 章「素材可见性与共享清单」）。
+>
+> **可见性变更消息的发布方（规范性）**：`asset_set_visibility` 恒由 **Client** 发布，
+> `asset_set_visibility_complete` 恒由 **Server** 发布（见 09 章「变更可见性」）。
 >
 > **摘要对帐消息的发布方（规范性）**：`reconcile_request` 恒由**接收方**发布，
 > `reconcile_response` 恒由**发送方**发布。
@@ -515,6 +546,24 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 **幂等（规范性）**：同一连接上重复的 `login` **必须**被 Server 忽略
 （一条连接**只**能握手一次）；Client **不得**在同一连接上重复握手。
 
+### 能力位（规范性）
+
+`login_ack.capabilities` 是 Server 声明**自身支持哪些可选控制消息**的位图。
+Client **必须**在发送可选消息**之前**据此判断，**不得**向不支持的 Server 发送。
+
+- 位序为**低位在前**：`bit0` = 掩码 `0x0001`，`bit1` = `0x0002`，依此类推。
+- 未知位**必须**被忽略（不得视为「不支持已知位」）。
+- **旧 Server 恒为 0**：不认识 `capabilities` 的旧 Client **必须**按「不支持任何可选消息」处理。
+
+| 位 | 掩码 | 含义 |
+|----|------|------|
+| bit0 | `0x0001` | 支持 `asset_set_visibility`（`0x26`）与 `asset_set_visibility_complete`（`0x27`） |
+
+> **为何不用版本号承载能力（说明）**：本规范的版本号策略是「**纯加法**变更不动版本号，
+> 电线格式不兼容才升 minor」（见 08 章「版本比较规则」）。可见性变更与能力位都是
+> 纯加法 —— 旧端忽略即可 —— 若用版本号当开关，每加一个特性就要动一次版本号，
+> 反而失去「旧端忽略新字段」这条免升级的收益。故用**能力位**逐特性灰度。
+
 ### login_ack（`0x02`）
 
 **定长区（10 字节）**
@@ -528,7 +577,7 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 | 4 | 1 | proto_patch | u8 | 同上 patch |
 | 5 | 1 | reserved | u8 | 保留 |
 | 6 | 2 | sessions_count | u16 | 权威快照条目数；**无待恢复会话时为 0**；**必须** ≤ `max_sessions_per_connection`（64，见 09 章） |
-| 8 | 2 | reserved | u16 | 保留 |
+| 8 | 2 | capabilities | u16 | Server 能力位图（见「能力位」）；**旧接收方必须忽略** |
 
 **变长区（顺序固定）**
 
@@ -583,13 +632,26 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 | 0 | 8 | session_id | u64 | 可为 0；由 Server 生成并在 `upload_accept` 中回填 |
 | 8 | 8 | size | u64 | 文件大小（字节）；**必须**满足 09 章的「文件大小上限」 |
 | 16 | 8 | mtime | u64 | 文件修改时间戳（UTC 秒）；Server 依此记录素材时间属性 |
-| 24 | 1 | flags | u8 | bit0 = `session_id` 有效；bit1-7 保留 |
-| 25 | 3 | reserved | — | 保留 |
+| 24 | 1 | flags | u8 | bit0 = `session_id` 有效；bit1 = **共享（旧字段）**；bit2 = `visibility` 有效；bit3-7 保留 |
+| 25 | 1 | visibility | enum8 | **原 `reserved[0]`**；目标可见性，仅当 `flags.bit2 = 1` 时有效 |
+| 26 | 2 | reserved | — | 保留 |
 
 **变长区（顺序固定）**
 
 1. `file_hash`：`hash32`。文件内容的 Blake3 摘要。
 2. `file_name`：`str`。文件名（UTF-8）。
+
+**共享标志（规范性）**：`flags.bit1 = 1` 表示该素材**声明为共享** ——
+上传完成后它对**所有已认证设备**可见、可拉取；`flags.bit1 = 0` 表示
+**私有**，仅归属方可见、可拉取。归属方**始终**保留撤回权，
+无论该素材是否共享（见 09 章「素材可见性与共享清单」）。
+`flags.bit1` **必须**等于 `(visibility == SHARED)`；它作为旧端兼容回退保留，
+新实现**应当**优先使用 `visibility`。
+
+**可见性（规范性）**：`flags.bit2 = 1` 时，偏移 25 给出目标可见性枚举值
+（见「可见性枚举」）；`flags.bit2 = 0` 时接收方**必须**由 `flags.bit1` 派生
+（`1` → `SHARED`，`0` → `PRIVATE`）。可见性在上传时确定，但归属方事后**可以**
+通过 `asset_set_visibility`（`0x26`）变更（见 09 章「变更可见性」）。
 
 ### upload_accept（`0x04`）
 
@@ -1327,6 +1389,71 @@ Client 可用 `file_hash` 单独定位，也可用 `asset_id` 精确定位到某
 资产撤回完成通知：Server 处理撤回后的回执。
 `deleted` 表达成功与否，`code` 表达失败原因，**不再重复提供语义重叠的 `result` 字段**。
 
+### asset_set_visibility（`0x26`）
+
+**定长区（4 字节）**
+
+| 偏移 | 大小 | 字段 | 类型 | 说明 |
+|------|------|------|------|------|
+| 0 | 1 | flags | u8 | bit0 = `asset_id` 有效；bit1-7 保留 |
+| 1 | 1 | visibility | enum8 | 目标可见性（见「可见性枚举」） |
+| 2 | 2 | reserved | u16 | 保留 |
+
+**变长区（顺序固定）**
+
+1. `file_hash`：`hash32`。要变更的素材的 Blake3 摘要。
+2. `asset_id`：`str`，**仅当** `flags.bit0 = 1` 时存在；为空时按 `file_hash` 定位。
+
+变更归属方已有素材记录的可见性。
+
+- **发布方恒为 Client**。
+- **权限（规范性）**：Server **必须**校验发起方的 `device_id` 对该素材记录的所有权；
+  越权、或对**预置素材记录**（`owner_device_id` 为空）发布，**必须**以
+  `code = ACL_DENY` 拒绝；记录不存在**必须**以 `code = FILE_NOT_FOUND` 拒绝
+  （见 21 章、19 章）。
+- **目标值必须是 Server 已实现的可见性（规范性）**：Server **必须**拒绝它**尚未实现**
+  的可见性值（当前实现只支持 `PRIVATE` 与 `SHARED`），回 `code = VISIBILITY_UNSUPPORTED`
+  （见 19 章）；**不得**把未知值静默降级为 `PRIVATE` —— 那会让发起方误以为变更已生效。
+- **不改变归属与撤回权**：`owner_device_id` **不得**变化；共享与私有都保留归属方撤回权。
+- **不重分配 `seq` / `asset_id`**：`seq` 是增量水位与分页游标，变更可见性**不得**修改它，
+  也**不得**改 `asset_id`。
+- **幂等（规范性）**：目标值与现状相同**必须**回 `updated = true`，不写库、不报错。
+- **对已建立会话与本地文件无影响**：会话引用的是内容 `file_hash`，不是清单条目；
+  接收方**已经下载到本地**的副本**不受影响**（与 `asset_recall` 的既有约定一致）。
+- **降为私有对非归属方的效果（规范性）**：该条目从共享清单中消失；
+  非归属方后续 `download_start` **必须**以 `FILE_NOT_FOUND` 拒绝（见 19 章）。
+- **不创建传输会话**：本消息与数据面无关。
+- **能力协商（规范性）**：Client **不得**在未确认 Server 支持本消息前发送 `0x26`；
+  不支持该消息的 Server 会按「未识别消息必须忽略」丢弃该帧且**不回执**，
+  Client 将**无限等待**该回执。Client **必须**先检查 `login_ack.capabilities`
+  的 bit0（见「能力位」）；未置位时**不得**发送，并**应当**向 UI 表达「服务端不支持」。
+
+### asset_set_visibility_complete（`0x27`）
+
+**定长区（4 字节）**
+
+| 偏移 | 大小 | 字段 | 类型 | 说明 |
+|------|------|------|------|------|
+| 0 | 1 | flags | u8 | bit0 = `asset_id` 有效，bit1 = `code` 有效，bit2 = `detail` 有效，bit3 = `visibility` 有效；bit4-7 保留 |
+| 1 | 1 | updated | bool | 是否已处于目标状态（成功） |
+| 2 | 1 | visibility | enum8 | 生效后的可见性，仅当 `flags.bit3 = 1` 时有效 |
+| 3 | 1 | reserved | u8 | 保留 |
+
+**变长区（顺序固定）**
+
+1. `file_hash`：`hash32`。目标素材的 Blake3 摘要。
+2. `asset_id`：`str`，**仅当** `flags.bit0 = 1` 时存在。
+3. `code`：`str`，**仅当** `flags.bit1 = 1` 时存在；成功时**必须**为空串（见 19 章）。
+4. `detail`：`str`，**仅当** `flags.bit2 = 1` 时存在；可读补充说明，仅用于日志与 UI。
+
+可见性变更回执。
+
+- **发布方恒为 Server**。
+- `updated = true` 表示成功（含「已处于目标状态」的幂等情形）；此时**应当**回填
+  `flags.bit3 = 1` 与生效后的 `visibility`，使 Client 无需再查询清单即可更新该行。
+- 失败时 `updated = false`，`code` 给出机器可判定原因（`ACL_DENY` /
+  `FILE_NOT_FOUND` / `VISIBILITY_UNSUPPORTED`），语义与 `asset_recall_complete` 一致。
+
 ### reconcile_request（`0x14`）
 
 **定长区（16 字节）**
@@ -1391,13 +1518,26 @@ Client 可用 `file_hash` 单独定位，也可用 `asset_id` 精确定位到某
 | 16 | 8 | mtime | u64 | 文件修改时间戳（UTC 秒） |
 | 24 | 2 | name_len | u16 | `file_name` 字节数（UTF-8，不含 NUL） |
 | 26 | 2 | asset_id_len | u16 | `asset_id` 字节数（UTF-8，不含 NUL） |
-| 28 | 4 | reserved | — | 保留 |
+| 28 | 1 | flags | u8 | bit0 = **共享**；bit1 = `visibility` 有效；bit2-7 保留 |
+| 29 | 1 | owner_len | u8 | `owner_device_id` 字节数（UTF-8，不含 NUL） |
+| 30 | 1 | visibility | enum8 | **原 `reserved[0]`**；仅当 `flags.bit1 = 1` 时有效 |
+| 31 | 1 | reserved | — | 保留 |
 
 紧随定长区之后依次是：`file_hash`（`hash32`，32 字节）、
-`file_name`（`name_len` 字节）、`asset_id`（`asset_id_len` 字节）。
+`file_name`（`name_len` 字节）、`asset_id`（`asset_id_len` 字节）、
+`owner_device_id`（`owner_len` 字节）。
 
 - `seq` **必须**在 Server 侧**全局单调递增**且**不复用**（见 09 章）。
 - `asset_id` 长度**必须**为 0 或大于 0（空串表示无素材记录标识）。
+- `flags.bit1 = 1` 时，偏移 30 给出该条目的**可见性**枚举值（见「可见性枚举」）；
+  `flags.bit1 = 0` 时接收方**必须**由 `flags.bit0` 派生（`1` → `SHARED`，`0` → `PRIVATE`）。
+- `flags.bit0` **必须**等于 `(visibility == SHARED)`。二者不一致时**以 `visibility` 为准**；
+  编码方**必须**在写出 `visibility` 时同步正确设置 `flags.bit0`，以保证旧接收方 fail closed。
+- `flags.bit0 = 1` 表示该素材为**共享素材记录**（对所有已认证设备可见）；
+  `flags.bit0 = 0` 表示**私有**（仅归属方可见）—— 这是旧端兼容视图，
+  新实现**应当**以 `visibility` 为准。
+- `owner_device_id` 为空串时表示该素材归 **Server** 所有（预置素材）；
+  否则为素材的**归属 `device_id`**（见 09 章「素材可见性与共享清单」）。
 
 ### material_available（`0x16`）
 
