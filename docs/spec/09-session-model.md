@@ -259,17 +259,22 @@ Server **可以**在 Client 未请求的情况下，向一个**在线**的 Clien
    对端设备存在且未与该文件有冲突的活跃会话。
 3. Server 给**未发起**的一端发送 `peer_offer`（`session_id`、`transfer_token`、
    会话参数、该端的 `role`）。
-4. 对端回 `peer_response`；接受时**必须**先打开数据面 socket 并携带其端口。
+4. 对端回 `peer_response`；接受时**必须**先打开数据面 socket 并携带其端口
+   （`udp_port`）；若 Server 是 TCP 数据面模式，还**必须**同时**监听**一个
+   TCP 端口并携带 `tcp_port`（见 07 章「绑定帧（FLAG_BIND）」的 peer 条款）。
 5. 接受后：
    - **direct**：Server 下发 `peer_accept` 给双方（含对端端点、token）；
-     双方执行 peer PROBE，成功后开始数据。
+     `peer_tcp_port` 非 0 即表示本会话的直连走 **TCP 数据面**
+     （接收方监听、发送方连接），此时**不**执行 peer PROBE；
+     `peer_tcp_port = 0` 即走 UDP 数据面，双方执行 peer PROBE，成功后开始数据。
    - **relay_r2**：Server 分配中转端点，下发 `peer_accept`（`transport = relay_r2`，
      端点为 S 中转端点）；C1 向 S 中转端点 PROBE，S 校验后转发给 C2。
    - **R1 预选中转**：Server 下发 `peer_relay_plan`，随后分别下发标准的
      `upload_accept`（给发送方）与 `download_accept`（给接收方）；
      **不**建立 `direction = peer` 的数据面。
-   - 直连探测失败时**不得**回退 TCP 通道（peer 的 TCP 通道是**可选能力**、
-     默认未启用，见 07 章「绑定帧（FLAG_BIND）」）；若策略不允许中转 → `PEER_UNREACHABLE`；
+   - TCP 直连**连不上**时**可以**回退 UDP 直连（UDP 直连本身还有中转兜底）；
+     UDP 直连探测失败时**不得**再改走 TCP 通道 —— 承载在会话建立时已选定
+     （见 07 章「绑定帧（FLAG_BIND）」）。若策略不允许中转 → `PEER_UNREACHABLE`；
      中转不可用（无端点/容量/策略）→ `PEER_RELAY_UNAVAILABLE`（见 19 章）。
 6. 拒绝：Server **必须**以 `session_abort` 清理；**不得**建立数据面。
 

@@ -542,17 +542,22 @@ size ≤ 1200 × (2³² − 1) ≈ 5.15 TB
    对端设备存在且未与该文件有冲突的活跃会话。</li>
 <li>Server 给<strong>未发起</strong>的一端发送 <code>peer_offer</code>（<code>session_id</code>、<code>transfer_token</code>、
    会话参数、该端的 <code>role</code>）。</li>
-<li>对端回 <code>peer_response</code>；接受时<strong>必须</strong>先打开数据面 socket 并携带其端口。</li>
+<li>对端回 <code>peer_response</code>；接受时<strong>必须</strong>先打开数据面 socket 并携带其端口
+   （<code>udp_port</code>）；若 Server 是 TCP 数据面模式，还<strong>必须</strong>同时<strong>监听</strong>一个
+   TCP 端口并携带 <code>tcp_port</code>（见 07 章「绑定帧（FLAG_BIND）」的 peer 条款）。</li>
 <li>接受后：
    - <strong>direct</strong>：Server 下发 <code>peer_accept</code> 给双方（含对端端点、token）；
-     双方执行 peer PROBE，成功后开始数据。
+     <code>peer_tcp_port</code> 非 0 即表示本会话的直连走 <strong>TCP 数据面</strong>
+     （接收方监听、发送方连接），此时<strong>不</strong>执行 peer PROBE；
+     <code>peer_tcp_port = 0</code> 即走 UDP 数据面，双方执行 peer PROBE，成功后开始数据。
    - <strong>relay_r2</strong>：Server 分配中转端点，下发 <code>peer_accept</code>（<code>transport = relay_r2</code>，
      端点为 S 中转端点）；C1 向 S 中转端点 PROBE，S 校验后转发给 C2。
    - <strong>R1 预选中转</strong>：Server 下发 <code>peer_relay_plan</code>，随后分别下发标准的
      <code>upload_accept</code>（给发送方）与 <code>download_accept</code>（给接收方）；
      <strong>不</strong>建立 <code>direction = peer</code> 的数据面。
-   - 直连探测失败时<strong>不得</strong>回退 TCP 通道（peer 的 TCP 通道是<strong>可选能力</strong>、
-     默认未启用，见 07 章「绑定帧（FLAG_BIND）」）；若策略不允许中转 → <code>PEER_UNREACHABLE</code>；
+   - TCP 直连<strong>连不上</strong>时<strong>可以</strong>回退 UDP 直连（UDP 直连本身还有中转兜底）；
+     UDP 直连探测失败时<strong>不得</strong>再改走 TCP 通道 —— 承载在会话建立时已选定
+     （见 07 章「绑定帧（FLAG_BIND）」）。若策略不允许中转 → <code>PEER_UNREACHABLE</code>；
      中转不可用（无端点/容量/策略）→ <code>PEER_RELAY_UNAVAILABLE</code>（见 19 章）。</li>
 <li>拒绝：Server <strong>必须</strong>以 <code>session_abort</code> 清理；<strong>不得</strong>建立数据面。</li>
 </ol>

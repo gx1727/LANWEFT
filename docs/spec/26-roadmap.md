@@ -127,6 +127,13 @@
   连续水位线；且移动端 WiFi 的丢包**不等于**拥塞，TCP 拥塞控制的误判会显著
   降速 —— 选择 TCP 数据层的部署自行承担这一代价。
 - **默认**：UDP。
+- **peer 直连**：同一套配置驱动语义适用于 `direction = peer`，但方向与
+  C↔S **相反** —— **接收方监听、发送方连接**（绑定帧把连接绑定到会话）。
+  peer 两端连的是**同一个** Server（`peer_offer` 只能经本 Server 转达），
+  因此「双方都支持 TCP 数据面」等价于「该 Server 是 TCP 数据面模式」，
+  由 Server 单点判定：`peer_accept.peer_tcp_port` 非 0 即表示本会话走 TCP。
+  TCP 直连**连不上**时**可以**回退 UDP 直连（UDP 直连本身还有中转兜底）；
+  UDP 直连不可用时**不得**再改走 TCP —— 承载在会话建立时已选定。
 
 ### TCP 数据面通道的线路格式（已结项）
 
@@ -236,6 +243,7 @@
 
 | 日期 | 修订内容 | 章节 |
 |------|---------|------|
+| 2026-12-05 | **peer 直连也用配置驱动的 TCP 数据面**：①peer 直连的 TCP 数据面方向与 C↔S **相反** —— **接收方监听、发送方连接**，绑定帧把连接绑定到会话（07 章「绑定帧（FLAG_BIND）」）。②peer 两端连的是**同一个** Server（`peer_offer` 只能经本 Server 转达），因此「双方都支持 TCP 数据面」等价于「该 Server 是 TCP 数据面模式」—— 由 Server 单点判定：Server 是 TCP 模式、接收方上报了非 0 的 `peer_response.tcp_port`、且路径为 `direct` 时，`peer_accept.peer_tcp_port` 下发接收方的 TCP 监听端口；否则为 0（走 UDP）。③06 章 `peer_response.tcp_port` / `peer_accept.peer_tcp_port` 的字段说明与「端点的含义」同步（`peer_tcp_port` 对**双方**都是接收方的监听端口）。④07 章 peer 条款改写：接收方**并行**等待 TCP 连接与 peer PROBE，**先完成者胜**；发送方 TCP 直连**连不上**时**可以**回退 UDP 直连（UDP 直连本身还有中转兜底）；UDP 直连不可用时**不得**再改走 TCP —— 承载在会话建立时已选定。⑤09 章「peer 传输」流程同步。**版本号不变**（变更以本记录为准） | 06、07、09、26、99、site |
 | 2026-12-05 | **数据层改为部署配置（UDP / TCP 二选一，去掉运行时降级）**：①07 章新增「数据层模式（规范性）」小节 —— 数据层由 Server **启动时一次性选定**（部署配置），**一次选定、全程不变**，会话**不换通道**。Server 在 `login_ack.capabilities` 的 **`DATA_PLANE_TCP` 位**（bit1 = `0x0002`）声明数据层是否为 TCP；accept 消息（`upload_accept` / `download_start` / `delivery_offer`）的 `tcp_port` **非 0 即表示该会话走 TCP**、`0` 即表示走 UDP。Client **必须**据此直接选通道，**不得**先试 UDP 再改走 TCP：`tcp_port != 0` → 建 TCP 数据面连接且**不发** UDP PROBE；`tcp_port = 0` → 发 PROBE。②**UDP 数据层没有 TCP 兜底** —— PROBE 超时即判定传输不可用（`UDP_UNAVAILABLE` / `TIMEOUT_PROBE`，过程类）；需要 TCP 通路可用时 Server **必须**以 TCP 数据层部署。③07 章「TCP 降级」节改名为「TCP 通道（数据层 = TCP 时）」，配套措辞同步（06 章 `tcp_port` 字段说明、19 章 `TCP_ERROR`、99 章词条）。④26 章「TCP 数据面通道」待定议题**结项**：取舍是「不保留运行时降级」—— 数据层是部署属性而非会话属性，运行时切换要额外处理通道切换的时序、位图与信用的一致性、以及切换中途断开的恢复。TCP 数据层**照跑** UDP 的 chunk / bitmap / credit / AIMD / 缺失分批语义，**只换承载**，两种模式的恢复与裁决完全一致。代价（仅 TCP 数据层）：失去乱序写能力、恢复起点退化为连续水位线；移动端 WiFi 丢包 ≠ 拥塞，TCP 拥塞控制误判会显著降速 —— 选 TCP 数据层的部署自行承担。**默认 UDP**。**版本号不变**（变更以本记录为准） | 06、07、09、19、26、99、site |
 | 2026-12-05 | **peer 的 TCP 降级明确为可选能力（默认不启用）**：①07 章「TCP 降级」补 peer 场景例外 —— `direction = peer` 的 TCP 降级是**可选能力**，仅当对端在 `peer_accept.peer_tcp_port` 声明了非 0 端点时启用；未启用时（`= 0`，默认）peer **不得**建立 TCP 数据面连接，直连不可用按 09 章走中转，**不得**改走 TCP 降级。②07 章「绑定帧（FLAG_BIND）」的 peer 条款同步改写：写明启用条件（`peer_tcp_port != 0`）与「接收方监听、发送方连接」方向下的绑定校验（session 归属 / 发送方身份 / 来源 IP），并保留「peer 无 C↔C 控制连接，**不得**套用 Server 的控制连接绑定校验」。③09 章「peer 传输」补一句：直连探测失败**不得**回退 TCP 降级。④消除 07 章「UDP 不可用或异常时启用」与 09 章「直连失败走中转」在 peer 场景的冲突 —— **中转是 peer 唯一的兜底路径**。**版本号不变** | 07、09、26、site |
 | 2026-12-04 | **素材可见性：可扩展枚举 + 上传后可变更**：①06 章把 `shared` 布尔升级为 `visibility`（`enum8`：`0` 私有、`1` 共享、`2`–`127` 预留、`128`–`255` 按私有处理），落在既有 `reserved` 区（`upload_start` 偏移 25、素材条目偏移 30），**定长区大小与既有字段偏移不变**；`shared` 位保留为旧端兼容视图，恒等于 `(visibility == SHARED)`，未知枚举值在旧端按私有（fail closed）。②新增 `asset_set_visibility`（`0x26`，Client→Server）与 `asset_set_visibility_complete`（`0x27`，Server→Client）：归属方可变更自己素材的可见性，越权或对预置素材回 `ACL_DENY`，幂等、不重分配 `seq`、不影响已建立会话与已下载副本；Server 拒绝未实现的可见性值（`VISIBILITY_UNSUPPORTED`），不得静默降级为私有。③**新增 `login_ack.capabilities`（u16，占原偏移 8 的保留位）能力位图**，bit0 = 支持 `asset_set_visibility`；Client 未见该位**不得**发送 `0x26` —— 旧 Server 会丢弃该帧且不回执，Client 将无限等待。不用版本号承载能力，因为纯加法变更不动版本号。④09 章新增「变更可见性」小节，并把「可见性建立后不得变更」改写为「上传时确定、归属方可事后变更」；可见性变更不重分配 `seq`，故增量查询看不到变化，Client 须在全量查询中收敛。⑤21 章资源级补 `asset_set_visibility` 的所有权校验；02 / 19 / 99 章补词条。**版本号不变**（变更以本记录为准） | 02、06、09、19、21、26、99 |

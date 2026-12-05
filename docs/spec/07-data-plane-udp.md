@@ -188,10 +188,14 @@ Server 不得向未经 PROBE 确认的地址发送数据（见 20 章），
   帧边界、绑定与权限校验均**必须**与 UDP 通道语义一致
 - TCP 端口由 accept 消息的 `tcp_port` 字段下发；**`tcp_port = 0` 表示数据层是 UDP**，
   此时走 UDP 通道，探测失败即判定传输不可用
-- **peer 场景例外**：`direction = peer` 的 TCP 通道是**可选能力**，
-  启用条件与绑定校验见本章「绑定帧（FLAG_BIND）」的 peer 条款；
-  未启用时（`peer_tcp_port = 0`）peer 直连不可用**不得**回退 TCP，
-  按 09 章「peer 传输」走中转
+- **peer 场景**：`direction = peer` 的直连**也可以**用 TCP 数据面，
+  方向与 C↔S **相反**：**接收方监听、发送方连接**
+  （见本章「绑定帧（FLAG_BIND）」的 peer 条款）。
+  启用条件是**配置驱动**的 —— peer 两端连的是**同一个** Server
+  （`peer_offer` 只能经本 Server 转达），因此「双方都支持 TCP 数据面」
+  等价于「该 Server 是 TCP 数据面模式」。
+  `peer_tcp_port = 0` 表示本会话的 peer 直连走 UDP 数据面。
+  TCP 直连**连不上**时**可以**回退 UDP 直连 —— UDP 直连本身还有中转兜底
 
 ## TCP 数据面线路格式（规范性）
 
@@ -312,17 +316,26 @@ TCP 数据面连接**不**承载认证凭据，其权限**必须**通过绑定�
   任一项不满足即**必须**关闭该 TCP 数据面连接，且**不得**发送任何数据面帧。
 - 绑定成功后，该 TCP 数据面连接**只能**承载**该 `session_id`**；
   收到其他 `session_id` 的帧**必须**按 `SESSION_ID_MISMATCH` 丢弃该帧。
-- **peer 模式（规范性）**：`direction = peer` 的 TCP 通道是**可选能力**，
-  仅当对端在 `peer_accept.peer_tcp_port` 中声明了 TCP 端点（`!= 0`）时启用：
-  接收方监听、发送方连接。接收方**必须**校验：
+- **peer 模式（规范性）**：`direction = peer` 的 TCP 直连是**配置驱动**的。
+  peer 两端连的是**同一个** Server（`peer_offer` 只能经本 Server 转达），
+  因此「双方都支持 TCP 数据面」等价于「该 Server 是 TCP 数据面模式」。
+  Server **必须**在 `peer_accept.peer_tcp_port` 中下发接收方的 TCP 监听端口
+  （`!= 0`）当且仅当：Server 是 TCP 数据面模式、接收方上报了非 0 的
+  `peer_response.tcp_port`、且路径为 `direct`；否则 `peer_tcp_port = 0`，
+  本会话的 peer 直连走 UDP 数据面。
+  方向与 C↔S **相反**：**接收方监听、发送方连接**。接收方**必须**校验：
   1. 该 `session_id` 存在且属于该 peer 会话；
   2. 发送方身份 = 会话的 `sender_device_id`（来自 `peer_accept` / 控制面）；
   3. TCP 连接来源 IP 与 `peer_accept` 下发的对端端点一致。
   peer **没有** C↔C 控制连接，因此**不得**套用「与控制连接绑定」的 Server 校验。
   Stage 1 只做源地址 + `session_id` 绑定；每包 keyed MAC 属 Stage 2。
-  - **未启用时**（`peer_tcp_port = 0`，即默认）：peer **不得**建立 TCP 数据面连接，
-    直连不可用按 09 章「peer 传输」走中转（`PEER_UNREACHABLE` / `PEER_RELAY_UNAVAILABLE`），
-    **不得**改走 TCP 通道 —— 中转是 peer 唯一的兜底路径。
+  - **回退（规范性）**：发送方 TCP 直连**连不上**时（NAT 阻断等）**可以**
+    回退 UDP 直连。接收方**必须**并行等待 TCP 连接与 peer PROBE，
+    **先完成者胜**（TCP 连接先到就用 TCP，PROBE 先完成就用 UDP）。
+    UDP 直连也不可用时按 09 章「peer 传输」走中转
+    （`PEER_UNREACHABLE` / `PEER_RELAY_UNAVAILABLE`）。
+  - **一次选定（规范性）**：承载在会话建立时选定；UDP 直连不可用时
+    **不得**再改走 TCP 通道 —— TCP 直连的失败只能回退 UDP，不能反向。
 - 同一会话**已有**活动的 TCP 数据面连接时，新的绑定**必须**替换旧连接
   （旧连接**必须**被关闭）—— 重连语义因此是幂等的。
 - **多个会话**可以各自建立独立的 TCP 数据面连接；`session_id` 用于区分。

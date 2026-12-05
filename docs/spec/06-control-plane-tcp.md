@@ -1105,7 +1105,7 @@ Client 是会话对端，Server 不主动发起恢复。
 | 8 | 1 | result | enum8 | `0` = fail（拒绝），`1` = success（接受） |
 | 9 | 1 | reserved | u8 | 保留 |
 | 10 | 2 | udp_port | u16 | 本端数据面 UDP 端口（接受时有效） |
-| 12 | 2 | tcp_port | u16 | 本端数据面 TCP 端口；`0` = 不支持 |
+| 12 | 2 | tcp_port | u16 | 本端数据面 TCP **监听**端口（peer 直连时由**接收方**监听）；`0` = 本端不提供 TCP 端点 |
 | 14 | 2 | reserved | u16 | 保留 |
 
 **变长区（顺序固定）**
@@ -1135,7 +1135,7 @@ Client 是会话对端，Server 不主动发起恢复。
 | 58 | 1 | peer_addr_family | u8 | `4` / `6`；`0` = 未知（relay 时可为 0） |
 | 59 | 1 | security_level | enum8 | 本会话选定的安全等级（`1`/`2`/`3`） |
 | 60 | 2 | peer_udp_port | u16 | 对端数据面 UDP 端口 |
-| 62 | 2 | peer_tcp_port | u16 | 对端数据面 TCP 端口；`0` = 不支持 |
+| 62 | 2 | peer_tcp_port | u16 | 本会话 peer 直连的 TCP 数据面端口（**接收方**的监听端口）；`0` = 本会话走 UDP |
 | 64 | 16 | peer_addr | bytes | 对端数据面地址（IPv4 用前 4 字节，其余 0） |
 | 80 | 1 | security_suite | enum8 | lv3 套件：`0` = 无，`1` = AES-256-GCM，`2` = ChaCha20-Poly1305 |
 | 81 | 7 | reserved | — | 保留 |
@@ -1159,6 +1159,11 @@ Server **必须**校验端点来源（见 07 章）。
 - `transport = relay_r2`：它们是 **Server 的中转端点**（见 07 章）；
   发送方把数据发给它，接收方只接受来自它的数据。
 - `peer_addr_family = 0` 时端点未知；`transport = relay_r2` 时**不得**为 0。
+- `peer_tcp_port` 的方向与 C↔S **相反**：peer 直连是**接收方监听、发送方连接**
+  （见 07 章「绑定帧（FLAG_BIND）」），因此该字段对**双方**都是**接收方**的
+  监听端口；`0` 表示本会话的 peer 直连走 UDP 数据面。
+  Server **必须**在 Server 是 TCP 数据面模式、接收方上报了非 0 的
+  `peer_response.tcp_port`、且路径为 `direct` 时下发非 0 值。
 
 ### peer_relay_plan（`0x21`）
 
