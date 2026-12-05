@@ -164,7 +164,34 @@
 
 
   <!-- ============ 规范正文（源文自动渲染） ============ -->
-  <h2>UDP 原则</h2>
+  <h2>数据层模式（规范性）</h2>
+<p>数据面有<strong>两种承载</strong>：UDP 数据报与 TCP 数据面连接。<strong>数据层由 Server 在
+启动时一次性选定</strong>（部署配置），<strong>一次选定、全程不变</strong> —— 会话<strong>不换通道</strong>。</p>
+<ul>
+<li>Server <strong>必须</strong>在 <code>login_ack.capabilities</code> 的 <code>DATA_PLANE_TCP</code> 位声明
+  数据层是否为 TCP（见 06 章「能力位」）；该位为 0 即表示数据层是 UDP。</li>
+<li>Server <strong>必须</strong>在 accept 消息（<code>upload_accept</code> / <code>download_start</code> /
+  <code>delivery_offer</code>）的 <code>tcp_port</code> 字段下发数据面 TCP 端口：</li>
+<li><code>tcp_port != 0</code> → 该会话的数据面是 <strong>TCP</strong>；</li>
+<li><code>tcp_port = 0</code> → 该会话的数据面是 <strong>UDP</strong>。</li>
+<li>Client <strong>必须</strong>据此直接选定通道，<strong>不得</strong>先试 UDP 再改走 TCP：</li>
+<li><code>tcp_port != 0</code> → 建立 TCP 数据面连接，<strong>不得</strong>发出 UDP PROBE
+    （TCP 通道不使用 UDP 探测，其可用性由 <code>tcp_port</code> 表达）；</li>
+<li><code>tcp_port = 0</code> → 发 PROBE 完成端点发现与端点授权。</li>
+<li><strong>UDP 数据层没有 TCP 兜底</strong>：PROBE 失败即判定传输不可用
+  （<code>UDP_UNAVAILABLE</code> / <code>TIMEOUT_PROBE</code>，均为过程类错误码，见 19 章）。
+  需要 TCP 通路可用时，Server <strong>必须</strong>以 TCP 数据层部署。</li>
+<li><strong>TCP 数据层</strong>：连接被拒、帧同步失败等通道错误按 <code>TCP_ERROR</code> 记录
+  （过程类错误码，见 19 章）；该连接断开<strong>必须</strong>按 13 章走恢复流程。</li>
+</ul>
+<blockquote>
+<p><strong>为何不做运行时降级（说明）</strong>：数据层是部署属性，不是会话属性。
+运行时从 UDP 切到 TCP 会在会话中途改变承载，必须额外处理通道切换的
+时序、位图与信用的一致性、以及切换中途断开的恢复 —— 这些复杂度与
+「部署时就已知答案」不相称。Server 启动时即确定数据层，Client 在
+第一个数据面动作前即知，行为可预测。</p>
+</blockquote>
+<h2>UDP 原则</h2>
 <ul>
 <li>无连接、无逐包 ACK、允许丢包与乱序</li>
 <li>一个数据报承载 <code>K</code> 个 symbol（<code>K × symbol_size</code> 字节，见 08 章）；
@@ -278,7 +305,7 @@
 Server 不得向未经 PROBE 确认的地址发送数据（见 20 章），
 因此 <strong>Client</strong>（下载的接收方、上传的发送方）必须主动发出 PROBE；Server 监听并应答。</p>
 <ul>
-<li><strong>打开时机</strong>：Client <strong>必须</strong>在发出 PROBE（TCP 降级方向：建立 TCP 数据面连接）
+<li><strong>打开时机</strong>：Client <strong>必须</strong>在发出 PROBE（TCP 数据层：建立 TCP 数据面连接）
   <strong>之前</strong>打开数据面 socket；<strong>不得</strong>在 PROBE 发出后再去打开
   （否则 PROBE 的源端口与后续接收端口不一致，对端将把数据发往错误地址）。</li>
 <li>在<strong>主动投递</strong>场景下（见 09 章），接收方在收到 <code>delivery_offer</code> 并接受后
@@ -298,7 +325,7 @@ Server 不得向未经 PROBE 确认的地址发送数据（见 20 章），
 <li><strong>关闭前的义务</strong>：成功提交后必须持久化完成回执；数据面可关闭，
   回执及 <code>complete_ack</code> 只走控制面，断线不影响再次交付（见 13 章）。
   因 <code>session_abort</code> 终止时无需发布成功回执。共享 socket 仅在无其他会话使用时关闭。</li>
-<li><strong>TCP 降级方向</strong>：Client <strong>必须</strong>在 TCP 数据面连接建立后<strong>立即</strong>发送
+<li><strong>TCP 数据层</strong>：Client <strong>必须</strong>在 TCP 数据面连接建立后<strong>立即</strong>发送
   <code>FLAG_BIND</code> 绑定帧（见下），且该连接<strong>必须</strong>保持到会话进入终态；
   连接中断时<strong>必须</strong>按 13 章走恢复流程，<strong>不得</strong>直接视为数据面通道结束。</li>
 </ul>
@@ -306,22 +333,23 @@ Server 不得向未经 PROBE 确认的地址发送数据（见 20 章），
 <ul>
 <li>Client 等待 PROBE_ACK 超时（建议 2s）则判定 UDP 不可用
   （按 <code>TIMEOUT_PROBE</code> 记录；判定结果为 <code>UDP_UNAVAILABLE</code>，见 19 章）</li>
-<li>回退到 TCP；降级通道本身出错（如连接被拒、帧同步失败）按 <code>TCP_ERROR</code> 记录</li>
+<li><strong>UDP 数据层</strong>：此时传输不可用（<strong>没有</strong> TCP 兜底，见本章「数据层模式」）；
+  <strong>TCP 数据层</strong>：Client 不发 PROBE，不存在此超时</li>
 </ul>
-<h2>TCP 降级</h2>
+<h2>TCP 通道（数据层 = TCP 时）</h2>
 <blockquote>
-<p><strong>术语澄清</strong>：本节的「TCP 通道」指<strong>数据面</strong>的降级通道，
+<p><strong>术语澄清</strong>：本节的「TCP 通道」指<strong>数据面</strong>的 TCP 承载，
 与<strong>控制面</strong>的 TCP 长连接（见 06 章）<strong>完全无关</strong> ——
 二者是不同的通道、不同的端口、不同的消息。</p>
 </blockquote>
 <ul>
-<li>UDP 不可用或异常时启用</li>
+<li>数据层为 TCP 时<strong>全程使用</strong>：会话<strong>不换通道</strong>，不存在「UDP 不可用才启用」</li>
 <li>保持 chunk 与 bitmap 语义</li>
 <li><strong>TCP 通道的线路格式见本章「TCP 数据面线路格式」</strong>：
   帧边界、绑定与权限校验均<strong>必须</strong>与 UDP 通道语义一致</li>
-<li>TCP 端口由 accept 消息的 <code>tcp_port</code> 字段下发；<strong><code>tcp_port = 0</code> 表示不支持 TCP 降级</strong>，
-  此时探测失败即判定传输不可用</li>
-<li><strong>peer 场景例外</strong>：<code>direction = peer</code> 的 TCP 降级是<strong>可选能力</strong>，
+<li>TCP 端口由 accept 消息的 <code>tcp_port</code> 字段下发；<strong><code>tcp_port = 0</code> 表示数据层是 UDP</strong>，
+  此时走 UDP 通道，探测失败即判定传输不可用</li>
+<li><strong>peer 场景例外</strong>：<code>direction = peer</code> 的 TCP 通道是<strong>可选能力</strong>，
   启用条件与绑定校验见本章「绑定帧（FLAG_BIND）」的 peer 条款；
   未启用时（<code>peer_tcp_port = 0</code>）peer 直连不可用<strong>不得</strong>回退 TCP，
   按 09 章「peer 传输」走中转</li>
@@ -525,7 +553,7 @@ TRAILER_SIZE      = 0 (lv1) / 16 (lv2, lv3)
   任一项不满足即<strong>必须</strong>关闭该 TCP 数据面连接，且<strong>不得</strong>发送任何数据面帧。</li>
 <li>绑定成功后，该 TCP 数据面连接<strong>只能</strong>承载<strong>该 <code>session_id</code></strong>；
   收到其他 <code>session_id</code> 的帧<strong>必须</strong>按 <code>SESSION_ID_MISMATCH</code> 丢弃该帧。</li>
-<li><strong>peer 模式（规范性）</strong>：<code>direction = peer</code> 的 TCP 降级是<strong>可选能力</strong>，
+<li><strong>peer 模式（规范性）</strong>：<code>direction = peer</code> 的 TCP 通道是<strong>可选能力</strong>，
   仅当对端在 <code>peer_accept.peer_tcp_port</code> 中声明了 TCP 端点（<code>!= 0</code>）时启用：
   接收方监听、发送方连接。接收方<strong>必须</strong>校验：
   1. 该 <code>session_id</code> 存在且属于该 peer 会话；
@@ -535,7 +563,7 @@ TRAILER_SIZE      = 0 (lv1) / 16 (lv2, lv3)
   Stage 1 只做源地址 + <code>session_id</code> 绑定；每包 keyed MAC 属 Stage 2。</li>
 <li><strong>未启用时</strong>（<code>peer_tcp_port = 0</code>，即默认）：peer <strong>不得</strong>建立 TCP 数据面连接，
     直连不可用按 09 章「peer 传输」走中转（<code>PEER_UNREACHABLE</code> / <code>PEER_RELAY_UNAVAILABLE</code>），
-    <strong>不得</strong>改走 TCP 降级 —— 中转是 peer 唯一的兜底路径。</li>
+    <strong>不得</strong>改走 TCP 通道 —— 中转是 peer 唯一的兜底路径。</li>
 <li>同一会话<strong>已有</strong>活动的 TCP 数据面连接时，新的绑定<strong>必须</strong>替换旧连接
   （旧连接<strong>必须</strong>被关闭）—— 重连语义因此是幂等的。</li>
 <li><strong>多个会话</strong>可以各自建立独立的 TCP 数据面连接；<code>session_id</code> 用于区分。</li>
@@ -548,7 +576,7 @@ TRAILER_SIZE      = 0 (lv1) / 16 (lv2, lv3)
 <li>两条通道的<strong>可靠性机制一致</strong>：位图、缺失裁决、重传优先级、
   文件级校验与原子提交（见 12 章、17 章）。</li>
 <li>TCP 通道<strong>不</strong>使用 UDP 探测；其可用性由 <code>tcp_port</code> 是否为 0 表达
-  （<code>tcp_port</code> = 0 表示不支持 TCP 降级）。</li>
+  （<code>tcp_port</code> = 0 表示数据层是 UDP，见本章「数据层模式」）。</li>
 </ul>
 
   <!-- ============ 本章与其它章的关系 ============ -->

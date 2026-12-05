@@ -551,7 +551,7 @@ size ≤ 1200 × (2³² − 1) ≈ 5.15 TB
    - <strong>R1 预选中转</strong>：Server 下发 <code>peer_relay_plan</code>，随后分别下发标准的
      <code>upload_accept</code>（给发送方）与 <code>download_accept</code>（给接收方）；
      <strong>不</strong>建立 <code>direction = peer</code> 的数据面。
-   - 直连探测失败时<strong>不得</strong>回退 TCP 降级（peer 的 TCP 降级是<strong>可选能力</strong>、
+   - 直连探测失败时<strong>不得</strong>回退 TCP 通道（peer 的 TCP 通道是<strong>可选能力</strong>、
      默认未启用，见 07 章「绑定帧（FLAG_BIND）」）；若策略不允许中转 → <code>PEER_UNREACHABLE</code>；
      中转不可用（无端点/容量/策略）→ <code>PEER_RELAY_UNAVAILABLE</code>（见 19 章）。</li>
 <li>拒绝：Server <strong>必须</strong>以 <code>session_abort</code> 清理；<strong>不得</strong>建立数据面。</li>

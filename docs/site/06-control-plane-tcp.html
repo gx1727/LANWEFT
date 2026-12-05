@@ -1421,6 +1421,11 @@ Client <strong>必须</strong>在发送可选消息<strong>之前</strong>据此
 <td><code>0x0001</code></td>
 <td>支持 <code>asset_set_visibility</code>（<code>0x26</code>）与 <code>asset_set_visibility_complete</code>（<code>0x27</code>）</td>
 </tr>
+<tr>
+<td>bit1</td>
+<td><code>0x0002</code></td>
+<td>本 Server 的<strong>数据层是 TCP</strong>（见 07 章「数据层模式」）—— 会话的数据面全程走 TCP 数据面连接</td>
+</tr>
 </tbody>
 </table></div>
 <blockquote>
@@ -1609,7 +1614,7 @@ Client <strong>必须</strong>在发送可选消息<strong>之前</strong>据此
 <td>2</td>
 <td>tcp_port</td>
 <td>u16</td>
-<td>数据面 TCP 降级端口；<code>0</code> 表示不支持</td>
+<td>数据面 TCP 端口；<code>0</code> 表示数据层是 UDP（见 07 章「数据层模式」）</td>
 </tr>
 <tr>
 <td>40</td>
@@ -1770,7 +1775,7 @@ Client <strong>必须</strong>在发送可选消息<strong>之前</strong>据此
 <td>2</td>
 <td>tcp_port</td>
 <td>u16</td>
-<td><strong>数据面</strong> TCP 降级通道端口；<strong>0 表示不支持 TCP 降级</strong>。<strong>不是</strong>控制面端口</td>
+<td><strong>数据面</strong> TCP 通道端口；<strong><code>0</code> 表示数据层是 UDP</strong>（见 07 章「数据层模式」）。<strong>不是</strong>控制面端口</td>
 </tr>
 <tr>
 <td>28</td>
@@ -1921,7 +1926,7 @@ Client <strong>必须</strong>在发送可选消息<strong>之前</strong>据此
 <td>2</td>
 <td>tcp_port</td>
 <td>u16</td>
-<td><strong>数据面</strong> TCP 降级通道端口；<strong>0 表示不支持 TCP 降级</strong>。<strong>不是</strong>控制面端口</td>
+<td><strong>数据面</strong> TCP 通道端口；<strong><code>0</code> 表示数据层是 UDP</strong>（见 07 章「数据层模式」）。<strong>不是</strong>控制面端口</td>
 </tr>
 <tr>
 <td>28</td>
@@ -2453,7 +2458,7 @@ Client 是会话对端，Server 不主动发起恢复。</p>
 <td>2</td>
 <td>tcp_port</td>
 <td>u16</td>
-<td>数据面 TCP 降级端口；<code>0</code> 表示不支持</td>
+<td>数据面 TCP 端口；<code>0</code> 表示数据层是 UDP（见 07 章「数据层模式」）</td>
 </tr>
 <tr>
 <td>24</td>
@@ -4199,7 +4204,7 @@ Client 可用 <code>file_hash</code> 单独定位，也可用 <code>asset_id</co
 <td>2</td>
 <td>tcp_port</td>
 <td>u16</td>
-<td><strong>数据面</strong> TCP 降级通道端口；<code>0</code> 表示不支持。<strong>不是</strong>控制面端口</td>
+<td><strong>数据面</strong> TCP 通道端口；<strong><code>0</code> 表示数据层是 UDP</strong>（见 07 章「数据层模式」）。<strong>不是</strong>控制面端口</td>
 </tr>
 <tr>
 <td>44</td>

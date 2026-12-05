@@ -268,7 +268,7 @@ Server **可以**在 Client 未请求的情况下，向一个**在线**的 Clien
    - **R1 预选中转**：Server 下发 `peer_relay_plan`，随后分别下发标准的
      `upload_accept`（给发送方）与 `download_accept`（给接收方）；
      **不**建立 `direction = peer` 的数据面。
-   - 直连探测失败时**不得**回退 TCP 降级（peer 的 TCP 降级是**可选能力**、
+   - 直连探测失败时**不得**回退 TCP 通道（peer 的 TCP 通道是**可选能力**、
      默认未启用，见 07 章「绑定帧（FLAG_BIND）」）；若策略不允许中转 → `PEER_UNREACHABLE`；
      中转不可用（无端点/容量/策略）→ `PEER_RELAY_UNAVAILABLE`（见 19 章）。
 6. 拒绝：Server **必须**以 `session_abort` 清理；**不得**建立数据面。

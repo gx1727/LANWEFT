@@ -320,18 +320,23 @@
   错误码仍以符号名字符串承载（低频、需人工判读，不做数值化）。</li>
 <li><strong>保留的代价</strong>：可调试性下降；实现侧需自备解码日志与抓包工具。</li>
 </ul>
-<h3>TCP 数据面通道</h3>
+<h3>TCP 数据面通道（已结项）</h3>
 <ul>
-<li><strong>现状</strong>：UDP 主通道 + TCP 兜底（见 05、07 章）。</li>
-<li><strong>议题</strong>：是否将 TCP 提升为数据面主通道。</li>
-<li><strong>收益</strong>：可删除 07 章的 PROBE 握手、11 章的 <code>window</code> / AIMD、
-  18 章的缺失分批与 08 章的包级校验；吞吐不再受窗口大小与信用节奏的限制。</li>
-<li><strong>代价</strong>：失去乱序写能力（TCP 交付有序），恢复起点退化为连续水位线；
-  且移动端 WiFi 的丢包<strong>不等于</strong>拥塞，TCP 拥塞控制的误判会显著降速
-  —— 而本协议的移动端客户端正依赖 UDP + 发送端本地 AIMD 规避这一点。</li>
-<li><strong>倾向</strong>：维持 UDP 主通道。</li>
+<li><strong>结论</strong>：<strong>已实施</strong>。数据层是<strong>启动配置</strong>：<code>udp</code> / <code>tcp</code> 二选一，
+  <strong>一次选定、全程不变</strong>（见 07 章「数据层模式」）。Server 在
+  <code>login_ack.capabilities</code> 的 <code>DATA_PLANE_TCP</code> 位声明，accept 消息的
+  <code>tcp_port</code> 非 0 即表示该会话走 TCP。</li>
+<li><strong>取舍</strong>：<strong>不保留</strong>运行时「UDP 不可用 → 切 TCP」的降级路径 ——
+  数据层是部署属性而非会话属性；运行时切换要额外处理通道切换的时序、
+  位图与信用的一致性、以及切换中途断开的恢复。部署时就已知答案。</li>
+<li><strong>保留的语义</strong>：TCP 数据层<strong>照跑</strong> UDP 的 chunk / bitmap / credit / AIMD /
+  缺失分批语义，<strong>只换承载</strong> —— 两种模式的恢复与裁决完全一致，可直接对比。</li>
+<li><strong>代价（仅 TCP 数据层）</strong>：失去乱序写能力（TCP 交付有序），恢复起点退化为
+  连续水位线；且移动端 WiFi 的丢包<strong>不等于</strong>拥塞，TCP 拥塞控制的误判会显著
+  降速 —— 选择 TCP 数据层的部署自行承担这一代价。</li>
+<li><strong>默认</strong>：UDP。</li>
 </ul>
-<h3>TCP 降级通道的线路格式（已结项）</h3>
+<h3>TCP 数据面通道的线路格式（已结项）</h3>
 <ul>
 <li><strong>结论</strong>：<strong>已实施</strong>。TCP 数据面帧格式见 07 章「TCP 数据面线路格式」。</li>
 <li><strong>落地形态</strong>：<code>u32 magic</code> + <code>u32 frame_len</code> + <code>u32 header_crc32</code> +
@@ -446,6 +451,11 @@
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>2026-12-05</td>
+<td><strong>数据层改为部署配置（UDP / TCP 二选一，去掉运行时降级）</strong>：①07 章新增「数据层模式（规范性）」小节 —— 数据层由 Server <strong>启动时一次性选定</strong>（部署配置），<strong>一次选定、全程不变</strong>，会话<strong>不换通道</strong>。Server 在 <code>login_ack.capabilities</code> 的 <strong><code>DATA_PLANE_TCP</code> 位</strong>（bit1 = <code>0x0002</code>）声明数据层是否为 TCP；accept 消息（<code>upload_accept</code> / <code>download_start</code> / <code>delivery_offer</code>）的 <code>tcp_port</code> <strong>非 0 即表示该会话走 TCP</strong>、<code>0</code> 即表示走 UDP。Client <strong>必须</strong>据此直接选通道，<strong>不得</strong>先试 UDP 再改走 TCP：<code>tcp_port != 0</code> → 建 TCP 数据面连接且<strong>不发</strong> UDP PROBE；<code>tcp_port = 0</code> → 发 PROBE。②<strong>UDP 数据层没有 TCP 兜底</strong> —— PROBE 超时即判定传输不可用（<code>UDP_UNAVAILABLE</code> / <code>TIMEOUT_PROBE</code>，过程类）；需要 TCP 通路可用时 Server <strong>必须</strong>以 TCP 数据层部署。③07 章「TCP 降级」节改名为「TCP 通道（数据层 = TCP 时）」，配套措辞同步（06 章 <code>tcp_port</code> 字段说明、19 章 <code>TCP_ERROR</code>、99 章词条）。④26 章「TCP 数据面通道」待定议题<strong>结项</strong>：取舍是「不保留运行时降级」—— 数据层是部署属性而非会话属性，运行时切换要额外处理通道切换的时序、位图与信用的一致性、以及切换中途断开的恢复。TCP 数据层<strong>照跑</strong> UDP 的 chunk / bitmap / credit / AIMD / 缺失分批语义，<strong>只换承载</strong>，两种模式的恢复与裁决完全一致。代价（仅 TCP 数据层）：失去乱序写能力、恢复起点退化为连续水位线；移动端 WiFi 丢包 ≠ 拥塞，TCP 拥塞控制误判会显著降速 —— 选 TCP 数据层的部署自行承担。<strong>默认 UDP</strong>。<strong>版本号不变</strong>（变更以本记录为准）</td>
+<td>06、07、09、19、26、99、site</td>
+</tr>
 <tr>
 <td>2026-12-05</td>
 <td><strong>peer 的 TCP 降级明确为可选能力（默认不启用）</strong>：①07 章「TCP 降级」补 peer 场景例外 —— <code>direction = peer</code> 的 TCP 降级是<strong>可选能力</strong>，仅当对端在 <code>peer_accept.peer_tcp_port</code> 声明了非 0 端点时启用；未启用时（<code>= 0</code>，默认）peer <strong>不得</strong>建立 TCP 数据面连接，直连不可用按 09 章走中转，<strong>不得</strong>改走 TCP 降级。②07 章「绑定帧（FLAG_BIND）」的 peer 条款同步改写：写明启用条件（<code>peer_tcp_port != 0</code>）与「接收方监听、发送方连接」方向下的绑定校验（session 归属 / 发送方身份 / 来源 IP），并保留「peer 无 C↔C 控制连接，<strong>不得</strong>套用 Server 的控制连接绑定校验」。③09 章「peer 传输」补一句：直连探测失败<strong>不得</strong>回退 TCP 降级。④消除 07 章「UDP 不可用或异常时启用」与 09 章「直连失败走中转」在 peer 场景的冲突 —— <strong>中转是 peer 唯一的兜底路径</strong>。<strong>版本号不变</strong></td>

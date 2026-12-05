@@ -54,7 +54,7 @@
 ### TRANSPORT
 
 - `UDP_UNAVAILABLE`：UDP 探测失败
-- `TCP_ERROR`：TCP 数据面降级通道错误
+- `TCP_ERROR`：TCP 数据面通道错误（连接被拒、帧同步失败等）
 - `BIND_FAILED`：数据面端口绑定失败
 - `CONNECTION_FAILED`：控制通道连接失败
 - `CONNECTION_CLOSED`：控制连接已关闭（对端断开或超时）
