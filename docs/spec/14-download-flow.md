@@ -55,6 +55,7 @@ Client **必须**进入对帐阶段（见 11 章「传输阶段」）。
 Client **必须**按需出具 `mode=report` 裁决 —— 收到 Server 的 `mode=request` 时出具一份，
 **不得**周期下发；Server 按 11 章补发缺失块，补完后再次索要换取下一份。
 收到 Server 的 `missing_chunks`（`mode=request`）时，Client **必须**在 100ms 内应答
+（静默期约束，见 11 章 —— 静默期自适应，但**不得超过 100 ms**）
 （静默期约束，见 11 章「传输阶段」）。
 
 `mode` 为 `enum8`（`0` = report、`1` = request）；

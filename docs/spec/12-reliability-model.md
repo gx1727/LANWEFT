@@ -98,8 +98,9 @@
 为防止被 60 秒会话活动超时误判为空闲：
 
 - 接收方在 `VERIFY` / `COMMIT` 期间**必须**继续处理控制面：应答 `ping`，
-  并在收到 `missing_chunks`（`mode=request`）时按静默期约束（**至多 100 ms** 后）
-  以 `mode=report` 应答（与 `COMPLETED` 的应答义务相同，见 06 章）。
+  并在收到 `missing_chunks`（`mode=request`）时按静默期约束（见 11 章；
+  **至多 100 ms** 后）以 `mode=report` 应答（与 `COMPLETED` 的应答义务相同，
+  见 06 章）。
   这些应答构成控制面活动，使既有活动超时继续充当「真正卡死」的兜底。
 - 文件级哈希与提交**不得**阻塞控制循环或心跳处理。
 - 待决的 `reconcile_request` **必须**在 `reconcile_timeout` 内收到应答。

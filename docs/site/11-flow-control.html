@@ -420,19 +420,30 @@
 周期裁决下，每个 symbol 会被重传「报告次数」次，线路字节成倍放大。
 实测 50 ms 周期裁决下线路放大率达 <strong>42x</strong>；改为按需索要后降至 <strong>1.0x</strong> 附近。</p>
 </blockquote>
-<p><strong>静默期（规范性）</strong>：接收方<strong>不得</strong>在下述基准起 <strong>100 ms</strong> 内下发 <code>mode=report</code>，
+<p><strong>静默期（规范性）</strong>：接收方<strong>不得</strong>在<strong>静默期</strong>内下发 <code>mode=report</code>，
 以免把仍在网络中的数据报误判为缺失。</p>
 <p>静默期基准（规范性）取以下两者的<strong>较晚者</strong>：</p>
 <ul>
-<li>「进入对帐阶段的时刻」—— 仅在发生过阶段切换（<code>bit7</code> = 1）时存在；</li>
+<li>「收到 <code>mode=request</code> 的时刻」；</li>
 <li>「最近一次 symbol 落盘（位图变更）的时刻」。</li>
 </ul>
+<p>静默期长度（规范性）：</p>
+<pre class="codeblock"><code>静默期 = clamp(最大到达偏移 + 20 ms, 10 ms, 100 ms)
+</code></pre>
+<p>其中「最大到达偏移」= 自基准起，<strong>每个</strong>数据报到达时刻相对基准的最大偏移
+（重复的数据报同样计入 —— 它同样证明网络上还有包没走完）；
+基准之后没有任何数据报到达时取 <code>0</code>。</p>
+<p>接收方<strong>不得</strong>在「基准 + 静默期」之前下发 <code>mode=report</code>。</p>
 <blockquote>
-<p>基准必须包含「进入对帐阶段的时刻」：发送方发来阶段切换 request 时，
-它的最后一批数据报<strong>可能还在网络中</strong>，落地时刻晚于该 request 的到达时刻。
-若只按落盘时刻计时，裁决会早于最后一批数据落地，把在途数据误判为缺失。</p>
-<p>「索要」（<code>bit7</code> = 0）<strong>不</strong>重置基准：索要问的是「自上次落盘以来还缺什么」，
-在途数据是否落地由落盘时刻自行推进基准。</p>
+<p><strong>为何自适应（说明）</strong>：固定 100 ms 是对「在途数据报飞行时间」的<strong>上界
+估计</strong>，而在 RTT≈0 的局域网里它比实际需要高两个数量级。实测：0.1% 丢包
+下这 100 ms 使数据面吞吐<strong>腰斩</strong>（因为每一轮「索要 → 裁决 → 补发」都要
+等满它）。接收方可以<strong>自己测出</strong>在途飞行时间：基准之后陆续落地的数据报，
+其到达时刻相对基准的偏移，就是「还有包在路上」的真实时长。</p>
+<p><strong>上界 100 ms 保留（规范性）</strong>：观测失效时，静默期<strong>不得</strong>比原来的固定
+100 ms 更长 —— 最坏情况与旧行为一致。</p>
+<p><strong>基准含「最近一次落盘时刻」（说明）</strong>：裁决问的是「还缺什么」，
+刚落盘的数据报说明网络刚刚还在动，此刻出具的裁决最准。</p>
 </blockquote>
 <p><strong>单份裁决的条数上限（规范性）</strong>：单份 <code>mode=report</code> 列出的<strong>完全缺失块</strong>不得超过
 <strong>512</strong> 条、<strong>部分缺失块</strong>不得超过 <strong>256</strong> 条（线上格式上限仍为 4096 / 1024）。</p>

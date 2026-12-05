@@ -232,8 +232,9 @@
 为防止被 60 秒会话活动超时误判为空闲：</p>
 <ul>
 <li>接收方在 <code>VERIFY</code> / <code>COMMIT</code> 期间<strong>必须</strong>继续处理控制面：应答 <code>ping</code>，
-  并在收到 <code>missing_chunks</code>（<code>mode=request</code>）时按静默期约束（<strong>至多 100 ms</strong> 后）
-  以 <code>mode=report</code> 应答（与 <code>COMPLETED</code> 的应答义务相同，见 06 章）。
+  并在收到 <code>missing_chunks</code>（<code>mode=request</code>）时按静默期约束（见 11 章；
+  <strong>至多 100 ms</strong> 后）以 <code>mode=report</code> 应答（与 <code>COMPLETED</code> 的应答义务相同，
+  见 06 章）。
   这些应答构成控制面活动，使既有活动超时继续充当「真正卡死」的兜底。</li>
 <li>文件级哈希与提交<strong>不得</strong>阻塞控制循环或心跳处理。</li>
 <li>待决的 <code>reconcile_request</code> <strong>必须</strong>在 <code>reconcile_timeout</code> 内收到应答。

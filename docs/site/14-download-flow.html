@@ -177,6 +177,7 @@ Client <strong>必须</strong>进入对帐阶段（见 11 章「传输阶段」�
 Client <strong>必须</strong>按需出具 <code>mode=report</code> 裁决 —— 收到 Server 的 <code>mode=request</code> 时出具一份，
 <strong>不得</strong>周期下发；Server 按 11 章补发缺失块，补完后再次索要换取下一份。
 收到 Server 的 <code>missing_chunks</code>（<code>mode=request</code>）时，Client <strong>必须</strong>在 100ms 内应答
+（静默期约束，见 11 章 —— 静默期自适应，但<strong>不得超过 100 ms</strong>）
 （静默期约束，见 11 章「传输阶段」）。</p>
 <p><code>mode</code> 为 <code>enum8</code>（<code>0</code> = report、<code>1</code> = request）；
 <code>chunks</code> 为<strong>完全缺失块</strong>列表（<code>u32</code> 条数 + <code>u32</code> <code>chunk_id</code> 数组，<strong>升序</strong>），
