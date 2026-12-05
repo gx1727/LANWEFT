@@ -177,6 +177,9 @@
   通过 <code>material_list</code> 查询、通过 <code>material_available</code> 通知变更（见 09 章）</li>
 <li><code>seq</code>（u64）：共享清单条目的<strong>单调递增</strong>序号；
   Client 的增量水位与分页游标（见 09 章）</li>
+<li><code>visibility</code>（enum8）：素材记录的<strong>可见性</strong>，<code>0</code> = 私有、<code>1</code> = 共享，
+  <code>2</code>–<code>127</code> 预留、<code>128</code>–<code>255</code> 按私有处理（见 06 章「可见性枚举」）；
+  上传时确定，归属方可经 <code>asset_set_visibility</code> 变更（见 09 章「变更可见性」）</li>
 <li><strong>主动投递</strong>：Server 在 Client 未请求的情况下，向在线 Client 投递文件；
   方向恒为 download，携带全套会话参数（见 09 章）</li>
 </ul>

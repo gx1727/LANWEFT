@@ -733,6 +733,11 @@ RESYNC（仅诊断，不恢复协议状态机）
 <li>扩展区是后续版本新增字段的落点：<strong>新增字段只能追加在扩展区</strong>，
   既有字段的偏移与大小<strong>不得</strong>变更。</li>
 <li>因此<strong>同一 <code>msg_type</code> 的定长区一旦发布即冻结</strong>。</li>
+<li><strong>内联重复记录例外（规范性）</strong>：对<strong>内联重复记录</strong>（如 <code>material_available</code> /
+  <code>material_list_ack</code> 的 <code>entries[]</code>，各条背靠背、无独立长度前缀），
+  新增字段<strong>不得</strong>追加在每条记录尾部 —— 旧解码器会把追加字节误读为<strong>下一条</strong>的起始字节，
+  导致整批错位。此类记录新增字段<strong>必须</strong>使用记录内既有的 <code>reserved</code> 区
+  （见「帧级错误处理」中「记录内 <code>reserved</code> 非 0 必须忽略」）。</li>
 </ul>
 <h3>TCP 特有约束（规范性）</h3>
 <ul>
@@ -850,8 +855,55 @@ RESYNC（仅诊断，不恢复协议状态机）
 <td><code>proto_version</code></td>
 <td>三个 <code>u8</code>：<code>major</code> / <code>minor</code> / <code>patch</code>，按 major → minor → patch 逐段数值比较（见 08 章「版本比较规则」）</td>
 </tr>
+<tr>
+<td><code>visibility</code></td>
+<td><code>0</code> = PRIVATE、<code>1</code> = SHARED、<code>2</code>–<code>127</code> 预留（<code>2</code> 规划为部门、<code>3</code> 为组织）、<code>128</code>–<code>255</code> 非法；见「可见性枚举」</td>
+</tr>
 </tbody>
 </table></div>
+<h3>可见性枚举（规范性）</h3>
+<p>素材记录的<strong>可见性</strong>用一个 <code>enum8</code> 表达，决定谁能列举、谁能拉取它。</p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>值</th>
+<th>名称</th>
+<th>可见范围 / 可拉取者</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code></td>
+<td><code>PRIVATE</code></td>
+<td>仅归属方</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td><code>SHARED</code></td>
+<td>所有已认证设备</td>
+</tr>
+<tr>
+<td><code>2</code>–<code>127</code></td>
+<td>预留</td>
+<td>供未来权限模型（<code>2</code> = 部门、<code>3</code> = 组织，<strong>仅为规划</strong>，当前非规范）</td>
+</tr>
+<tr>
+<td><code>128</code>–<code>255</code></td>
+<td>非法</td>
+<td>接收方<strong>必须</strong>按 <code>PRIVATE</code> 处理，<strong>应当</strong>记日志</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>与旧 <code>shared</code> 标志的关系（规范性）</strong>：凡承载可见性的旧字段
+  （<code>upload_start.flags.bit1</code>、素材条目记录 <code>flags.bit0</code>）<strong>必须</strong>等于
+  <code>(visibility == SHARED)</code>。据此，不认识新枚举值的旧接收方<strong>至多</strong>把
+  「部门 / 组织」读成「私有」，<strong>不得</strong>读成「共享」—— 降级方向为 <strong>fail closed</strong>。</li>
+<li><strong>未知值（规范性）</strong>：接收方读到 <code>128</code>–<code>255</code> 或任何未定义的预留值时，
+  <strong>必须</strong>按 <code>PRIVATE</code> 处理；<strong>不得</strong>因未知枚举值丢弃帧或断开连接。</li>
+<li><strong>预置素材不是一种可见性</strong>：它由「<code>owner_device_id</code> 为空串」推导（归 Server），
+  与可见性正交（见 09 章）。</li>
+</ul>
 <h3>记录内联字符串（说明）</h3>
 <p><code>login_ack</code> 的会话快照记录含一个可变的错误码字符串。
 该字符串<strong>内联</strong>在记录的定长部分之后，长度由记录内的 <code>code_len</code> 给出，
@@ -1156,7 +1208,19 @@ RESYNC（仅诊断，不恢复协议状态机）
 <td>设备清单查询应答</td>
 </tr>
 <tr>
-<td><code>0x00</code>、<code>0x26</code>–<code>0xFF</code></td>
+<td><code>0x26</code></td>
+<td>asset_set_visibility</td>
+<td>Client→Server</td>
+<td>变更自己上传的素材的可见性</td>
+</tr>
+<tr>
+<td><code>0x27</code></td>
+<td>asset_set_visibility_complete</td>
+<td>Server→Client</td>
+<td>可见性变更回执</td>
+</tr>
+<tr>
+<td><code>0x00</code>、<code>0x28</code>–<code>0xFF</code></td>
 <td>—</td>
 <td>—</td>
 <td><strong>保留</strong>，接收方必须按「未识别消息必须忽略」处理</td>
@@ -1177,6 +1241,8 @@ RESYNC（仅诊断，不恢复协议状态机）
 <p><strong>共享清单消息的发布方（规范性）</strong>：<code>material_available</code> 与 <code>material_list_ack</code>
 恒由 <strong>Server</strong> 发布，<code>material_list</code> 恒由 <strong>Client</strong> 发布
 （见 09 章「素材可见性与共享清单」）。</p>
+<p><strong>可见性变更消息的发布方（规范性）</strong>：<code>asset_set_visibility</code> 恒由 <strong>Client</strong> 发布，
+<code>asset_set_visibility_complete</code> 恒由 <strong>Server</strong> 发布（见 09 章「变更可见性」）。</p>
 <p><strong>摘要对帐消息的发布方（规范性）</strong>：<code>reconcile_request</code> 恒由<strong>接收方</strong>发布，
 <code>reconcile_response</code> 恒由<strong>发送方</strong>发布。
 上传方向为 Server → Client；下载方向为 Client → Server（见 12 章）。</p>
@@ -1333,6 +1399,36 @@ RESYNC（仅诊断，不恢复协议状态机）
 </table></div>
 <p><strong>幂等（规范性）</strong>：同一连接上重复的 <code>login</code> <strong>必须</strong>被 Server 忽略
 （一条连接<strong>只</strong>能握手一次）；Client <strong>不得</strong>在同一连接上重复握手。</p>
+<h3>能力位（规范性）</h3>
+<p><code>login_ack.capabilities</code> 是 Server 声明<strong>自身支持哪些可选控制消息</strong>的位图。
+Client <strong>必须</strong>在发送可选消息<strong>之前</strong>据此判断，<strong>不得</strong>向不支持的 Server 发送。</p>
+<ul>
+<li>位序为<strong>低位在前</strong>：<code>bit0</code> = 掩码 <code>0x0001</code>，<code>bit1</code> = <code>0x0002</code>，依此类推。</li>
+<li>未知位<strong>必须</strong>被忽略（不得视为「不支持已知位」）。</li>
+<li><strong>旧 Server 恒为 0</strong>：不认识 <code>capabilities</code> 的旧 Client <strong>必须</strong>按「不支持任何可选消息」处理。</li>
+</ul>
+<div class="card"><table>
+<thead>
+<tr>
+<th>位</th>
+<th>掩码</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>bit0</td>
+<td><code>0x0001</code></td>
+<td>支持 <code>asset_set_visibility</code>（<code>0x26</code>）与 <code>asset_set_visibility_complete</code>（<code>0x27</code>）</td>
+</tr>
+</tbody>
+</table></div>
+<blockquote>
+<p><strong>为何不用版本号承载能力（说明）</strong>：本规范的版本号策略是「<strong>纯加法</strong>变更不动版本号，
+电线格式不兼容才升 minor」（见 08 章「版本比较规则」）。可见性变更与能力位都是
+纯加法 —— 旧端忽略即可 —— 若用版本号当开关，每加一个特性就要动一次版本号，
+反而失去「旧端忽略新字段」这条免升级的收益。故用<strong>能力位</strong>逐特性灰度。</p>
+</blockquote>
 <h3>login_ack（<code>0x02</code>）</h3>
 <p><strong>定长区（10 字节）</strong></p>
 <div class="card"><table>
@@ -1398,9 +1494,9 @@ RESYNC（仅诊断，不恢复协议状态机）
 <tr>
 <td>8</td>
 <td>2</td>
-<td>reserved</td>
+<td>capabilities</td>
 <td>u16</td>
-<td>保留</td>
+<td>Server 能力位图（见「能力位」）；<strong>旧接收方必须忽略</strong></td>
 </tr>
 </tbody>
 </table></div>
@@ -1581,11 +1677,18 @@ RESYNC（仅诊断，不恢复协议状态机）
 <td>1</td>
 <td>flags</td>
 <td>u8</td>
-<td>bit0 = <code>session_id</code> 有效；bit1 = <strong>共享</strong>（该素材对所有已认证设备可见）；bit2-7 保留</td>
+<td>bit0 = <code>session_id</code> 有效；bit1 = <strong>共享（旧字段）</strong>；bit2 = <code>visibility</code> 有效；bit3-7 保留</td>
 </tr>
 <tr>
 <td>25</td>
-<td>3</td>
+<td>1</td>
+<td>visibility</td>
+<td>enum8</td>
+<td><strong>原 <code>reserved[0]</code></strong>；目标可见性，仅当 <code>flags.bit2 = 1</code> 时有效</td>
+</tr>
+<tr>
+<td>26</td>
+<td>2</td>
 <td>reserved</td>
 <td>—</td>
 <td>保留</td>
@@ -1601,7 +1704,12 @@ RESYNC（仅诊断，不恢复协议状态机）
 上传完成后它对<strong>所有已认证设备</strong>可见、可拉取；<code>flags.bit1 = 0</code> 表示
 <strong>私有</strong>，仅归属方可见、可拉取。归属方<strong>始终</strong>保留撤回权，
 无论该素材是否共享（见 09 章「素材可见性与共享清单」）。
-该标志在 <code>upload_start</code> 时确定，素材记录建立后<strong>不得</strong>变更。</p>
+<code>flags.bit1</code> <strong>必须</strong>等于 <code>(visibility == SHARED)</code>；它作为旧端兼容回退保留，
+新实现<strong>应当</strong>优先使用 <code>visibility</code>。</p>
+<p><strong>可见性（规范性）</strong>：<code>flags.bit2 = 1</code> 时，偏移 25 给出目标可见性枚举值
+（见「可见性枚举」）；<code>flags.bit2 = 0</code> 时接收方<strong>必须</strong>由 <code>flags.bit1</code> 派生
+（<code>1</code> → <code>SHARED</code>，<code>0</code> → <code>PRIVATE</code>）。可见性在上传时确定，但归属方事后<strong>可以</strong>
+通过 <code>asset_set_visibility</code>（<code>0x26</code>）变更（见 09 章「变更可见性」）。</p>
 <h3>upload_accept（<code>0x04</code>）</h3>
 <p><strong>定长区（32 字节）</strong></p>
 <div class="card"><table>
@@ -3490,6 +3598,129 @@ Client 可用 <code>file_hash</code> 单独定位，也可用 <code>asset_id</co
 </ol>
 <p>资产撤回完成通知：Server 处理撤回后的回执。
 <code>deleted</code> 表达成功与否，<code>code</code> 表达失败原因，<strong>不再重复提供语义重叠的 <code>result</code> 字段</strong>。</p>
+<h3>asset_set_visibility（<code>0x26</code>）</h3>
+<p><strong>定长区（4 字节）</strong></p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>偏移</th>
+<th>大小</th>
+<th>字段</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>1</td>
+<td>flags</td>
+<td>u8</td>
+<td>bit0 = <code>asset_id</code> 有效；bit1-7 保留</td>
+</tr>
+<tr>
+<td>1</td>
+<td>1</td>
+<td>visibility</td>
+<td>enum8</td>
+<td>目标可见性（见「可见性枚举」）</td>
+</tr>
+<tr>
+<td>2</td>
+<td>2</td>
+<td>reserved</td>
+<td>u16</td>
+<td>保留</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>变长区（顺序固定）</strong></p>
+<ol>
+<li><code>file_hash</code>：<code>hash32</code>。要变更的素材的 Blake3 摘要。</li>
+<li><code>asset_id</code>：<code>str</code>，<strong>仅当</strong> <code>flags.bit0 = 1</code> 时存在；为空时按 <code>file_hash</code> 定位。</li>
+</ol>
+<p>变更归属方已有素材记录的可见性。</p>
+<ul>
+<li><strong>发布方恒为 Client</strong>。</li>
+<li><strong>权限（规范性）</strong>：Server <strong>必须</strong>校验发起方的 <code>device_id</code> 对该素材记录的所有权；
+  越权、或对<strong>预置素材记录</strong>（<code>owner_device_id</code> 为空）发布，<strong>必须</strong>以
+  <code>code = ACL_DENY</code> 拒绝；记录不存在<strong>必须</strong>以 <code>code = FILE_NOT_FOUND</code> 拒绝
+  （见 21 章、19 章）。</li>
+<li><strong>目标值必须是 Server 已实现的可见性（规范性）</strong>：Server <strong>必须</strong>拒绝它<strong>尚未实现</strong>
+  的可见性值（当前实现只支持 <code>PRIVATE</code> 与 <code>SHARED</code>），回 <code>code = VISIBILITY_UNSUPPORTED</code>
+  （见 19 章）；<strong>不得</strong>把未知值静默降级为 <code>PRIVATE</code> —— 那会让发起方误以为变更已生效。</li>
+<li><strong>不改变归属与撤回权</strong>：<code>owner_device_id</code> <strong>不得</strong>变化；共享与私有都保留归属方撤回权。</li>
+<li><strong>不重分配 <code>seq</code> / <code>asset_id</code></strong>：<code>seq</code> 是增量水位与分页游标，变更可见性<strong>不得</strong>修改它，
+  也<strong>不得</strong>改 <code>asset_id</code>。</li>
+<li><strong>幂等（规范性）</strong>：目标值与现状相同<strong>必须</strong>回 <code>updated = true</code>，不写库、不报错。</li>
+<li><strong>对已建立会话与本地文件无影响</strong>：会话引用的是内容 <code>file_hash</code>，不是清单条目；
+  接收方<strong>已经下载到本地</strong>的副本<strong>不受影响</strong>（与 <code>asset_recall</code> 的既有约定一致）。</li>
+<li><strong>降为私有对非归属方的效果（规范性）</strong>：该条目从共享清单中消失；
+  非归属方后续 <code>download_start</code> <strong>必须</strong>以 <code>FILE_NOT_FOUND</code> 拒绝（见 19 章）。</li>
+<li><strong>不创建传输会话</strong>：本消息与数据面无关。</li>
+<li><strong>能力协商（规范性）</strong>：Client <strong>不得</strong>在未确认 Server 支持本消息前发送 <code>0x26</code>；
+  不支持该消息的 Server 会按「未识别消息必须忽略」丢弃该帧且<strong>不回执</strong>，
+  Client 将<strong>无限等待</strong>该回执。Client <strong>必须</strong>先检查 <code>login_ack.capabilities</code>
+  的 bit0（见「能力位」）；未置位时<strong>不得</strong>发送，并<strong>应当</strong>向 UI 表达「服务端不支持」。</li>
+</ul>
+<h3>asset_set_visibility_complete（<code>0x27</code>）</h3>
+<p><strong>定长区（4 字节）</strong></p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>偏移</th>
+<th>大小</th>
+<th>字段</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>1</td>
+<td>flags</td>
+<td>u8</td>
+<td>bit0 = <code>asset_id</code> 有效，bit1 = <code>code</code> 有效，bit2 = <code>detail</code> 有效，bit3 = <code>visibility</code> 有效；bit4-7 保留</td>
+</tr>
+<tr>
+<td>1</td>
+<td>1</td>
+<td>updated</td>
+<td>bool</td>
+<td>是否已处于目标状态（成功）</td>
+</tr>
+<tr>
+<td>2</td>
+<td>1</td>
+<td>visibility</td>
+<td>enum8</td>
+<td>生效后的可见性，仅当 <code>flags.bit3 = 1</code> 时有效</td>
+</tr>
+<tr>
+<td>3</td>
+<td>1</td>
+<td>reserved</td>
+<td>u8</td>
+<td>保留</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>变长区（顺序固定）</strong></p>
+<ol>
+<li><code>file_hash</code>：<code>hash32</code>。目标素材的 Blake3 摘要。</li>
+<li><code>asset_id</code>：<code>str</code>，<strong>仅当</strong> <code>flags.bit0 = 1</code> 时存在。</li>
+<li><code>code</code>：<code>str</code>，<strong>仅当</strong> <code>flags.bit1 = 1</code> 时存在；成功时<strong>必须</strong>为空串（见 19 章）。</li>
+<li><code>detail</code>：<code>str</code>，<strong>仅当</strong> <code>flags.bit2 = 1</code> 时存在；可读补充说明，仅用于日志与 UI。</li>
+</ol>
+<p>可见性变更回执。</p>
+<ul>
+<li><strong>发布方恒为 Server</strong>。</li>
+<li><code>updated = true</code> 表示成功（含「已处于目标状态」的幂等情形）；此时<strong>应当</strong>回填
+  <code>flags.bit3 = 1</code> 与生效后的 <code>visibility</code>，使 Client 无需再查询清单即可更新该行。</li>
+<li>失败时 <code>updated = false</code>，<code>code</code> 给出机器可判定原因（<code>ACL_DENY</code> /
+  <code>FILE_NOT_FOUND</code> / <code>VISIBILITY_UNSUPPORTED</code>），语义与 <code>asset_recall_complete</code> 一致。</li>
+</ul>
 <h3>reconcile_request（<code>0x14</code>）</h3>
 <p><strong>定长区（16 字节）</strong></p>
 <div class="card"><table>
@@ -3711,7 +3942,7 @@ Client 可用 <code>file_hash</code> 单独定位，也可用 <code>asset_id</co
 <td>1</td>
 <td>flags</td>
 <td>u8</td>
-<td>bit0 = <strong>共享</strong>（该素材对所有已认证设备可见）；bit1-7 保留</td>
+<td>bit0 = <strong>共享</strong>；bit1 = <code>visibility</code> 有效；bit2-7 保留</td>
 </tr>
 <tr>
 <td>29</td>
@@ -3722,7 +3953,14 @@ Client 可用 <code>file_hash</code> 单独定位，也可用 <code>asset_id</co
 </tr>
 <tr>
 <td>30</td>
-<td>2</td>
+<td>1</td>
+<td>visibility</td>
+<td>enum8</td>
+<td><strong>原 <code>reserved[0]</code></strong>；仅当 <code>flags.bit1 = 1</code> 时有效</td>
+</tr>
+<tr>
+<td>31</td>
+<td>1</td>
 <td>reserved</td>
 <td>—</td>
 <td>保留</td>
@@ -3735,8 +3973,13 @@ Client 可用 <code>file_hash</code> 单独定位，也可用 <code>asset_id</co
 <ul>
 <li><code>seq</code> <strong>必须</strong>在 Server 侧<strong>全局单调递增</strong>且<strong>不复用</strong>（见 09 章）。</li>
 <li><code>asset_id</code> 长度<strong>必须</strong>为 0 或大于 0（空串表示无素材记录标识）。</li>
+<li><code>flags.bit1 = 1</code> 时，偏移 30 给出该条目的<strong>可见性</strong>枚举值（见「可见性枚举」）；
+  <code>flags.bit1 = 0</code> 时接收方<strong>必须</strong>由 <code>flags.bit0</code> 派生（<code>1</code> → <code>SHARED</code>，<code>0</code> → <code>PRIVATE</code>）。</li>
+<li><code>flags.bit0</code> <strong>必须</strong>等于 <code>(visibility == SHARED)</code>。二者不一致时<strong>以 <code>visibility</code> 为准</strong>；
+  编码方<strong>必须</strong>在写出 <code>visibility</code> 时同步正确设置 <code>flags.bit0</code>，以保证旧接收方 fail closed。</li>
 <li><code>flags.bit0 = 1</code> 表示该素材为<strong>共享素材记录</strong>（对所有已认证设备可见）；
-  <code>flags.bit0 = 0</code> 表示<strong>私有</strong>（仅归属方可见）。</li>
+  <code>flags.bit0 = 0</code> 表示<strong>私有</strong>（仅归属方可见）—— 这是旧端兼容视图，
+  新实现<strong>应当</strong>以 <code>visibility</code> 为准。</li>
 <li><code>owner_device_id</code> 为空串时表示该素材归 <strong>Server</strong> 所有（预置素材）；
   否则为素材的<strong>归属 <code>device_id</code></strong>（见 09 章「素材可见性与共享清单」）。</li>
 </ul>

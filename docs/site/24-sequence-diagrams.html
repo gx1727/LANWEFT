@@ -767,7 +767,9 @@
   |                                     |&lt;=== UDP 数据面 =======&gt;|
 </code></pre>
 <ul>
-<li>共享标志在 <code>upload_start</code> 时确定；素材记录建立后<strong>不得</strong>变更可见性。</li>
+<li>共享标志在 <code>upload_start</code> 时确定；<strong>归属方</strong>之后可以通过 <code>asset_set_visibility</code>（<code>0x26</code>）
+  变更可见性（见 09 章「变更可见性」）。变更不重分配 <code>seq</code>，非归属方可能在
+  下次<strong>全量</strong>查询前仍看到旧可见性。</li>
 <li>C2 拉取共享素材<strong>完全复用</strong>既有下载流程（数据面 / 位图 / 裁决 / 恢复）。</li>
 </ul>
 <h3>下载对称</h3>

@@ -447,6 +447,16 @@
 </thead>
 <tbody>
 <tr>
+<td>2026-12-05</td>
+<td><strong>peer 的 TCP 降级明确为可选能力（默认不启用）</strong>：①07 章「TCP 降级」补 peer 场景例外 —— <code>direction = peer</code> 的 TCP 降级是<strong>可选能力</strong>，仅当对端在 <code>peer_accept.peer_tcp_port</code> 声明了非 0 端点时启用；未启用时（<code>= 0</code>，默认）peer <strong>不得</strong>建立 TCP 数据面连接，直连不可用按 09 章走中转，<strong>不得</strong>改走 TCP 降级。②07 章「绑定帧（FLAG_BIND）」的 peer 条款同步改写：写明启用条件（<code>peer_tcp_port != 0</code>）与「接收方监听、发送方连接」方向下的绑定校验（session 归属 / 发送方身份 / 来源 IP），并保留「peer 无 C↔C 控制连接，<strong>不得</strong>套用 Server 的控制连接绑定校验」。③09 章「peer 传输」补一句：直连探测失败<strong>不得</strong>回退 TCP 降级。④消除 07 章「UDP 不可用或异常时启用」与 09 章「直连失败走中转」在 peer 场景的冲突 —— <strong>中转是 peer 唯一的兜底路径</strong>。<strong>版本号不变</strong></td>
+<td>07、09、26、site</td>
+</tr>
+<tr>
+<td>2026-12-04</td>
+<td><strong>素材可见性：可扩展枚举 + 上传后可变更</strong>：①06 章把 <code>shared</code> 布尔升级为 <code>visibility</code>（<code>enum8</code>：<code>0</code> 私有、<code>1</code> 共享、<code>2</code>–<code>127</code> 预留、<code>128</code>–<code>255</code> 按私有处理），落在既有 <code>reserved</code> 区（<code>upload_start</code> 偏移 25、素材条目偏移 30），<strong>定长区大小与既有字段偏移不变</strong>；<code>shared</code> 位保留为旧端兼容视图，恒等于 <code>(visibility == SHARED)</code>，未知枚举值在旧端按私有（fail closed）。②新增 <code>asset_set_visibility</code>（<code>0x26</code>，Client→Server）与 <code>asset_set_visibility_complete</code>（<code>0x27</code>，Server→Client）：归属方可变更自己素材的可见性，越权或对预置素材回 <code>ACL_DENY</code>，幂等、不重分配 <code>seq</code>、不影响已建立会话与已下载副本；Server 拒绝未实现的可见性值（<code>VISIBILITY_UNSUPPORTED</code>），不得静默降级为私有。③<strong>新增 <code>login_ack.capabilities</code>（u16，占原偏移 8 的保留位）能力位图</strong>，bit0 = 支持 <code>asset_set_visibility</code>；Client 未见该位<strong>不得</strong>发送 <code>0x26</code> —— 旧 Server 会丢弃该帧且不回执，Client 将无限等待。不用版本号承载能力，因为纯加法变更不动版本号。④09 章新增「变更可见性」小节，并把「可见性建立后不得变更」改写为「上传时确定、归属方可事后变更」；可见性变更不重分配 <code>seq</code>，故增量查询看不到变化，Client 须在全量查询中收敛。⑤21 章资源级补 <code>asset_set_visibility</code> 的所有权校验；02 / 19 / 99 章补词条。<strong>版本号不变</strong>（变更以本记录为准）</td>
+<td>02、06、09、19、21、26、99</td>
+</tr>
+<tr>
 <td>2026-12-04</td>
 <td><strong>素材可见性扩为三态（客户端可自助共享）</strong>：①09 章把素材记录由「私有 / 预置」两类扩为「<strong>私有 / 共享 / 预置</strong>」三类 —— 客户端上传时可在 <code>upload_start</code> 中声明该素材是否<strong>共享</strong>：共享素材对<strong>所有已认证设备</strong>可见、可列举、可拉取；私有素材仅归属方可见。归属方<strong>始终</strong>保留撤回权（共享与否皆然），只有预置素材（归 Server）不可撤回。共享清单 = 全部<strong>共享素材记录</strong>与<strong>预置素材记录</strong>的集合。②06 章：<code>upload_start.flags.bit1</code> 定义为<strong>共享标志</strong>（定长区大小不变，只占用原保留位）；「素材条目记录」新增 <code>flags.bit0</code>（共享）与 <code>owner_device_id</code>（归属 <code>device_id</code>，空串 = 归 Server），条目定长区仍为 <strong>32 字节</strong>（拆用原保留区）。③21 章访问控制第 3 / 4 层同步：可见性<strong>不改变</strong>撤回权归属；共享清单级区分共享与私有素材。④02 / 03 / 99 章术语与目标同步。⑤24 章新增「共享素材的上传与拉取」时序。<strong>版本号不变</strong>（变更以本记录为准）</td>
 <td>02、03、06、09、21、24、26、99、site</td>

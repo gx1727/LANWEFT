@@ -336,6 +336,7 @@ size ≤ 1200 × (2³² − 1) ≈ 5.15 TB
 <th>可见范围</th>
 <th>可拉取者</th>
 <th>可撤回者</th>
+<th>可变更可见性者</th>
 </tr>
 </thead>
 <tbody>
@@ -346,6 +347,7 @@ size ≤ 1200 × (2³² − 1) ≈ 5.15 TB
 <td>仅归属方</td>
 <td>仅归属方</td>
 <td>归属方（<code>asset_recall</code>）</td>
+<td>归属方（<code>asset_set_visibility</code>）</td>
 </tr>
 <tr>
 <td><strong>共享素材记录</strong></td>
@@ -354,6 +356,7 @@ size ≤ 1200 × (2³² − 1) ≈ 5.15 TB
 <td><strong>所有已认证设备</strong></td>
 <td><strong>所有已认证设备</strong></td>
 <td>归属方（<code>asset_recall</code>）</td>
+<td>归属方（<code>asset_set_visibility</code>）</td>
 </tr>
 <tr>
 <td><strong>预置素材记录</strong></td>
@@ -362,13 +365,16 @@ size ≤ 1200 × (2³² − 1) ≈ 5.15 TB
 <td><strong>所有已认证设备</strong></td>
 <td><strong>所有已认证设备</strong></td>
 <td>仅 Server</td>
+<td>无（仅 Server）</td>
 </tr>
 </tbody>
 </table></div>
 <ul>
-<li><strong>可见性在上传时确定（规范性）</strong>：Client 在 <code>upload_start</code> 中声明该素材
-  是否共享（见 06 章）；Server <strong>必须</strong>按该声明登记素材记录的可见性。
-  素材记录建立后<strong>不得</strong>变更可见性 —— 要换可见性只能重新上传。</li>
+<li><strong>可见性在上传时确定，之后归属方可变更（规范性）</strong>：Client 在 <code>upload_start</code> 中
+  声明该素材的可见性（见 06 章「可见性枚举」）；Server <strong>必须</strong>按该声明登记。
+  素材记录建立后，<strong>归属方</strong>可以通过 <code>asset_set_visibility</code>（<code>0x26</code>）变更其可见性；
+  归属方以外的设备、以及对<strong>预置素材记录</strong>的变更，<strong>必须</strong>以 <code>ACL_DENY</code> 拒绝（见 21 章）。
+  变更可见性<strong>不改变</strong> <code>owner_device_id</code>、<strong>不改变</strong>撤回权归属、<strong>不重分配</strong> <code>seq</code>。</li>
 <li><strong>共享清单（规范性）</strong>：共享清单 = 全部<strong>共享素材记录</strong>与<strong>预置素材记录</strong>的集合。
   私有素材记录<strong>不得</strong>出现在共享清单中。</li>
 <li><strong>归属方始终保留撤回权</strong>：归属方<strong>可以</strong>对<strong>归属自己</strong>的素材记录
@@ -382,6 +388,32 @@ size ≤ 1200 × (2³² − 1) ≈ 5.15 TB
   <code>mtime</code>、<code>file_name</code>、可见性，以及一个<strong>单调递增</strong>的 <code>seq</code>。</li>
 <li><code>seq</code> <strong>必须</strong>在 Server 侧<strong>全局单调递增</strong>且<strong>不复用</strong>；
   Client 以它作为增量水位与分页游标（见下）。</li>
+</ul>
+<h3>变更可见性（规范性）</h3>
+<ul>
+<li><strong>谁能改</strong>：只有素材记录的<strong>归属方</strong>可以发布 <code>asset_set_visibility</code>（<code>0x26</code>）。
+  Server <strong>必须</strong>校验发起方 <code>device_id</code> 与记录的 <code>owner_device_id</code> 一致；
+  预置素材记录归 Server 所有，Client 一律<strong>不得</strong>变更 ——
+  越权变更<strong>必须</strong>以 <code>ACL_DENY</code> 拒绝（见 21 章）。</li>
+<li><strong>改的是什么</strong>：仅变更可见性枚举值（<code>PRIVATE</code> / <code>SHARED</code> 及后续预留值，见 06 章
+  「可见性枚举」）。归属、<code>asset_id</code>、<code>seq</code> 与文件内容均<strong>不得</strong>改变。</li>
+<li><strong>幂等</strong>：目标值与现状相同<strong>必须</strong>视作成功（<code>updated = true</code>），不写存储、不报错。</li>
+<li><strong>只能改成 Server 已实现的可见性</strong>：Server <strong>必须</strong>拒绝它尚未实现的可见性值
+  （当前只有 <code>PRIVATE</code> 与 <code>SHARED</code>），回 <code>code = VISIBILITY_UNSUPPORTED</code>（见 19 章）；
+  <strong>不得</strong>静默降级为 <code>PRIVATE</code> —— 那会让发起方误以为变更已生效。</li>
+<li><strong>客户端门控（规范性）</strong>：Client <strong>必须</strong>先检查 <code>login_ack.capabilities</code> 的 bit0
+  （见 06 章「能力位」）再发送 <code>asset_set_visibility</code>；未置位时<strong>不得</strong>发送 ——
+  不支持该消息的 Server 会丢弃该帧且<strong>不回执</strong>，Client 将无限等待。</li>
+<li><strong>对非归属方的效果</strong>：降为 <code>PRIVATE</code> 后，该条目从共享清单中消失；
+  非归属方后续 <code>download_start</code> <strong>必须</strong>以 <code>FILE_NOT_FOUND</code> 拒绝（见 19 章）。</li>
+<li><strong>对已建立会话与本地文件无影响</strong>：会话引用的是内容 <code>file_hash</code>，不是清单条目；
+  接收方<strong>已经下载到本地</strong>的文件<strong>不受影响</strong>（与「撤回」一致）。</li>
+<li><strong>增量滞后（规范性）</strong>：可见性变更<strong>不得</strong>重分配 <code>seq</code>，因此 <code>material_list</code>
+  的<strong>增量</strong>查询（<code>since_seq &gt; 0</code>）<strong>看不到</strong>既有条目的可见性变化。
+  为此，Client <strong>必须</strong>在建立控制连接后至少做一次<strong>全量</strong>查询（<code>since_seq = 0</code>）；
+  增量查询只用于「追加新条目」的优化，<strong>不得</strong>作为可见性的唯一数据来源。</li>
+<li><strong>无主动通知</strong>：本规范当前<strong>不要求</strong> Server 推送可见性变更；
+  非归属方<strong>应当</strong>在需要时重新做全量查询。</li>
 </ul>
 <h3>发现（规范性）</h3>
 <ul>
@@ -519,7 +551,8 @@ size ≤ 1200 × (2³² − 1) ≈ 5.15 TB
    - <strong>R1 预选中转</strong>：Server 下发 <code>peer_relay_plan</code>，随后分别下发标准的
      <code>upload_accept</code>（给发送方）与 <code>download_accept</code>（给接收方）；
      <strong>不</strong>建立 <code>direction = peer</code> 的数据面。
-   - 直连探测失败且策略不允许中转 → <code>PEER_UNREACHABLE</code>；
+   - 直连探测失败时<strong>不得</strong>回退 TCP 降级（peer 的 TCP 降级是<strong>可选能力</strong>、
+     默认未启用，见 07 章「绑定帧（FLAG_BIND）」）；若策略不允许中转 → <code>PEER_UNREACHABLE</code>；
      中转不可用（无端点/容量/策略）→ <code>PEER_RELAY_UNAVAILABLE</code>（见 19 章）。</li>
 <li>拒绝：Server <strong>必须</strong>以 <code>session_abort</code> 清理；<strong>不得</strong>建立数据面。</li>
 </ol>
