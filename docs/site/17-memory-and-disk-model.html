@@ -159,6 +159,18 @@
 <li>常驻内存<strong>应当</strong>只包含：数据面 payload 缓冲、位图、会话状态。</li>
 <li>内存占用<strong>应当</strong>与 <code>chunk_size</code> 成正比，
   而<strong>不</strong>与文件大小成正比 —— 这是「内存与文件大小解耦」目标的直接体现。</li>
+<li>接收方的落盘缓冲<strong>应当</strong>只包含：暂存区 + 写入队列。
+  默认实现为暂存区 16 MB + 写入队列 16 MB（32 条 × 512 KB）≈ <strong>32 MB</strong>，
+  与文件大小无关。
+  信用背压水位<strong>必须</strong>落在「暂存区上限」与「一个发送窗口（<code>window × symbol_size</code>，
+  默认 <code>8192 × 1200</code> ≈ 9.8 MB）」之间，
+  且水位 + 一个发送窗口<strong>不得</strong>超过合计的 32 MB；
+  否则要么发送端干等信用（流水线串行），要么接收端拒收（窗口额度泄漏 → 慢爬）。
+  默认水位 16 MB（= 暂存区上限）。详见 11 章「接收方落盘缓冲」。</li>
+<li>该 32 MB 由<strong>发送窗口</strong>决定，<strong>与磁盘速度无关</strong>：磁盘慢只会让水位更频繁被
+  触发（背压照常生效），不改变缓冲需求。
+  弱机兜底<strong>应当</strong>缩小<strong>发送窗口</strong>并同步缩小缓冲，
+  而<strong>不</strong>是单独缩小缓冲 —— 单独缩缓冲会退回「拒收限速」，正是 11 章禁止的。</li>
 </ul>
 <h2>完成与提交（规范性）</h2>
 <p>完整流程见 12 章「完整性校验」与 10 章「秒传路径」，要点：</p>
