@@ -564,15 +564,22 @@
 <li>样本量不足时（<code>delta_sent &lt; 16</code>）<strong>不得</strong>据此调整；</li>
 <li><code>delta_sent</code> 为 0 时<strong>不得</strong>触发除法。</li>
 </ul>
-<p><strong>口径随阶段切换（推荐性）</strong>：上式在<strong>初次发送阶段</strong>直接适用 ——
-该阶段没有重传，<code>delta_sent</code> 恒为首发量，<code>delta_received</code> 为对端实收量，
-两者之差即真实丢失。</p>
-<p><strong>对帐阶段</strong>存在重传，<code>delta_sent</code> 含有重传量，上式会把重传计为丢失，
-从而高估丢包率并导致过度收缩。此时<strong>应当</strong>改用「周期重传占比」口径：</p>
+<p><strong>口径（推荐性）</strong>：推荐<strong>全程使用「周期重传占比」</strong>：</p>
 <pre class="codeblock"><code>loss_rate = delta_resent / delta_sent
 </code></pre>
-<p>其中 <code>delta_resent</code> 是同一区间内<strong>重传</strong>的 symbol 数。
-阶段切换时<strong>必须</strong>重置估算基线 —— 两个口径的分子含义不同，混用无意义。</p>
+<p>其中 <code>delta_resent</code> 是同一区间内<strong>重传</strong>的 symbol 数。</p>
+<p>规范原式 <code>loss_rate = 1.0 - (delta_received / delta_sent)</code> <strong>无法区分「真实丢失」
+与「在途未确认」</strong>：<code>delta_received</code> 反映的是接收方<strong>一个单向延迟之前</strong>的接收
+量，因此传输刚起步或速率跃升时，刚发出、还在路上的数据报会被算成丢失。纯在途
+占比约为 <code>单向延迟 / 采样周期</code> —— 20 ms 链路配 50 ms 的采样周期就是 40%，远越过
+5% 的拥塞阈值，AIMD 会<strong>误判成拥塞</strong>而持续收缩（<code>burst_size</code> 256 → 64、
+<code>batch_gap_us</code> 2000 → 3000 µs）。实测这一项让 20 ms 延迟下的吞吐只剩应有值的
+40%。</p>
+<p>「周期重传占比」不含在途：只有<strong>真的</strong>丢了、又被缺失报告点名补发过的 symbol
+才计入分子。代价是初次阶段的丢包反馈滞后一轮采样（重传要等缺失报告往返后才
+计入），而采样周期约 50 ms，这个滞后可以接受。</p>
+<p>若实现选择切换口径，阶段切换时<strong>必须</strong>重置估算基线 —— 两个口径的分子含义不同，
+混用无意义。</p>
 <h3>调整规则</h3>
 <div class="card"><table>
 <thead>
