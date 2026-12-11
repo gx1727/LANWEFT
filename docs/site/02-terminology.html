@@ -75,6 +75,8 @@
 <li><code>traffic_key</code>：lv2/lv3 的数据面密钥，由会话根秘密派生（见 20 章）</li>
 <li><code>flags</code>（u16）：标志位</li>
 <li><code>client_id</code>（device_id，str）：客户端设备 ID（见 23 章）</li>
+<li><code>name</code>（str）：设备<strong>显示名</strong>（<code>u16</code> 长度 + UTF-8 字节）；<strong>展示属性，不是身份</strong>，
+  空串表示未提供（见 06、23 章）</li>
 </ul>
 <h2>会话与方向</h2>
 <ul>

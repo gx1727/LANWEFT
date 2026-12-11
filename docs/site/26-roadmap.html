@@ -1383,6 +1383,11 @@
 <td><strong>素材类型实测（<code>media_kind</code>）</strong>：素材条目记录新增<strong>实测</strong>的素材类型 —— 定长区偏移 31（原 <code>reserved[1]</code>）承载 <code>media_kind</code>（enum8：<code>0</code> = UNKNOWN、<code>1</code> = IMAGE、<code>2</code> = VIDEO、<code>3</code> = AUDIO、<code>4</code> = DOCUMENT、<code>5</code> = ARCHIVE、<code>6</code> = EXECUTABLE、<code>7</code> = OTHER），<code>flags.bit2</code> 表示该字段有效。新增 06 章「素材类型枚举（规范性）」与 09 章「素材类型由内容实测（规范性）」：类型<strong>必须</strong>来自对文件内容的探测，<strong>不得</strong>由文件名后缀推断。落点选在记录内既有 <code>reserved</code> 区，符合 06 章「内联重复记录例外」；旧接收方按「记录内 <code>reserved</code> 非 0 必须忽略」处理，故对旧端透明。<strong>不新增控制消息、不占能力位</strong>，<strong>版本号不变</strong>（变更以本记录为准）</td>
 <td>06、09、26</td>
 </tr>
+<tr>
+<td>2026-12-11</td>
+<td><strong>设备显示名（<code>name</code>）回填规范</strong>：①06 章 <code>login</code>（<code>0x01</code>）变长区在 <code>device_id</code> 与 <code>token</code> <strong>之间</strong>插入 <code>name</code>（<code>str</code>，设备显示名，空串表示未提供），并新增「显示名 <code>name</code>（规范性）」：展示名<strong>不是</strong>身份、<strong>不得</strong>参与认证 / 授权 / 审计判定、<strong>不得</strong>含凭据类信息、长度由 <code>u16</code> 承载（最多 65535 字节）、非空值覆盖旧值而空串不覆盖；②06 章「设备记录」（<code>device_list_ack</code> 用）在 <code>device_id</code> 与 <code>flags</code> <strong>之间</strong>插入 <code>name</code>，「最小披露」条款相应补上显示名（仍<strong>不得</strong>返回地址、端点、令牌与素材）；③23 章新增「显示名（规范性）」并在「隐私」补「显示名不得包含凭据类信息」；④02 / 99 章补词条。<strong>线格式不兼容</strong>：字段插在变长区<strong>中部</strong>，按旧版解码会把 <code>name</code> 读作 <code>token</code>（<code>login</code>）、把其长度字节读作 <code>flags</code>（设备记录）→ <strong>两端须同步升级</strong>，不得仅凭 <code>minor</code> 相同假定可互通（见 08 章「版本比较规则」）。<strong>版本号不变</strong>（变更以本记录为准）</td>
+<td>02、06、23、26、99</td>
+</tr>
 </tbody>
 </table></div>
 <blockquote>

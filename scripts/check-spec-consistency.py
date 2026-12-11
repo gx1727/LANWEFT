@@ -1103,6 +1103,51 @@ def check_session_cap(spec: dict[str, str], res: Result) -> None:
 
 # ---------------------------------------------------------------- 主流程
 
+def check_display_name(spec, res: Result) -> None:
+    """设备显示名 `name` 的**线格式落位**（06 章 `login` 与「设备记录」）。
+
+    `name` 插在变长区**中部**（`device_id` 与 `token` / `flags` 之间），
+    是**线格式不兼容**变更（见 06 章「兼容性（规范性）」、26 章「修订记录」）。
+    顺序一旦被「整理」，旧端解码就会错位 —— 因此把它固化为可执行检查。
+    """
+    text = spec.get("06", "")
+    bad: list[str] = []
+
+    def numbered(section: str) -> list[str]:
+        return [m.group(2) for m in
+                re.finditer(r"^(\d+)\. `([a-z_]+)(?:\[\])?`", section, re.M)]
+
+    # `login` 变长区：device_id → name → token → resume[]
+    m = re.search(r"### login（`0x01`）(.*?)### 能力位", text, re.S)
+    if not m:
+        bad.append("06 章未找到 `login` 小节")
+    else:
+        fields = numbered(m.group(1))
+        expect = ["device_id", "name", "token", "resume"]
+        if fields[:4] != expect:
+            bad.append(f"`login` 变长区顺序应为 {expect}，实际 {fields[:4]}")
+
+    # 「设备记录」：device_id → name → flags → connections → last_seen
+    m = re.search(r"### 设备记录（设备清单用）(.*?)\n### ", text, re.S)
+    if not m:
+        bad.append("06 章未找到「设备记录」小节")
+    else:
+        fields = numbered(m.group(1))
+        expect = ["device_id", "name", "flags", "connections", "last_seen"]
+        if fields[:5] != expect:
+            bad.append(f"「设备记录」字段顺序应为 {expect}，实际 {fields[:5]}")
+
+    # 语义条款必须同时到位
+    if "显示名 `name`（规范性）" not in text:
+        bad.append("06 章缺少「显示名 `name`（规范性）」小节")
+
+    if bad:
+        res.fail("DISPLAY-NAME", "显示名 `name` 的线格式落位", bad)
+    else:
+        res.ok("DISPLAY-NAME", "显示名 `name` 的线格式落位",
+               "`login` 与「设备记录」均含 name（中部插入，线格式不兼容）")
+
+
 def main() -> int:
     quiet = "--quiet" in sys.argv
     warn_as_error = "--warn-as-error" in sys.argv
@@ -1118,6 +1163,7 @@ def main() -> int:
     check_field_tables(spec, res)
     check_state_machine(spec, res)
     check_walkthrough_rules(spec, res)
+    check_display_name(spec, res)
     check_session_cap(spec, res)
     check_site_sync(spec, res)
     check_site_content(spec, res)

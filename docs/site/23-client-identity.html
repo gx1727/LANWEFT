@@ -95,6 +95,17 @@
 <li>client_id 与文件哈希（Blake3，32 字节原始摘要）<strong>无关</strong>，两者不可互相推导</li>
 <li>client_id 一旦分配即固定，不得因设备重装、换网或升级而改变</li>
 </ul>
+<h2>显示名（规范性）</h2>
+<ul>
+<li><code>login</code> 变长区的 <code>name</code>（见 06 章）是<strong>展示名</strong>，<strong>不是</strong>身份。</li>
+<li>展示名<strong>可以</strong>与其它设备重名、<strong>可以</strong>随时修改；
+  设备身份<strong>始终</strong>是 <code>client_id</code>（<code>device_id</code>），<strong>不得</strong>因展示名而改变。</li>
+<li>展示名<strong>不得</strong>参与认证、授权或审计判定（见 21 章）；
+  凭据与身份的绑定关系<strong>只</strong>以 <code>client_id</code> 为准
+  （见「与认证身份的一致性」）。</li>
+<li>空串表示<strong>未提供</strong>：Server <strong>不得</strong>因此拒绝登录，
+  <strong>应当</strong>在展示层回落到 <code>client_id</code>（见 06 章「显示名 <code>name</code>（规范性）」）。</li>
+</ul>
 <h2>生命周期与存储</h2>
 <ul>
 <li>Android EncryptedSharedPreferences/Keystore</li>
@@ -127,6 +138,9 @@
 <li>不得包含敏感信息；推荐随机或哈希派生</li>
 <li><strong>认证凭据不得</strong>由 <code>client_id</code> 直接推导 —— 设备标识不应等价于凭据
   （见 21 章「认证」）</li>
+<li><strong>显示名不得</strong>包含凭据类信息（如令牌、密钥、密码片段）；
+  展示名是<strong>用户可见</strong>的，任何持有设备清单的一方都能看到它
+  （见 06 章「设备记录」）</li>
 </ul>
 <h2>非法行为</h2>
 <ul>
