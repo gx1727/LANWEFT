@@ -492,7 +492,7 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 | `0x25` | device_list_ack | Server→Client | 设备清单查询应答 |
 | `0x26` | asset_set_visibility | Client→Server | 变更自己上传的素材的可见性 |
 | `0x27` | asset_set_visibility_complete | Server→Client | 可见性变更回执 |
-| `0x00`、`0x28`–`0xFF` | — | — | **保留**，接收方必须按「未识别消息必须忽略」处理 |
+| `0x00`、`0x28`–`0x2F` | — | — | **保留**，接收方必须按「未识别消息必须忽略」处理（`0x30`–`0x7F` 与 `0x80`–`0xFF` 的号段划分见 27 章「扩展点」） |
 
 > **方向标注约定**：标记为「双向」的消息，其**发布方由会话方向决定**：
 > `missing_chunks`（`mode=report`）、`progress_update` 与 `window_update` 由**接收方**发布；
@@ -525,6 +525,62 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 
 > **断线重连的恢复不走** `resume_session` / `resume_ack`，
 > 而是走 `login` 的恢复列表与 `login_ack` 的权威快照（见「连接生命周期」与 13 章）。
+
+## 消息层归属（规范性）
+
+本规范的控制面分为两层：**L1 传输控制层**与 **L2 业务控制层**。
+两层的定义、层间契约与扩展机制见 [27 章](27-layering-contract.md)；
+本章只给出**每条消息的层归属**，供实现划分模块与审查归属。
+
+- **L1（传输控制层）**：会话生命周期、块与符号、位图、缺失裁决、流控信用、
+  完整性校验、恢复与权威快照、控制通道自身的帧同步与心跳。
+- **L2（业务控制层）**：素材记录、共享清单、可见性、主动投递、设备清单、
+  C↔C 编排与授权。
+
+**层归属不改变线格式**：层归属表是**正交的标签**，不是消息体的重新划分；
+既有消息的定长区大小、字段偏移与语义**不因分层而改变**。
+
+| 编号 | 消息 | 层 | 归属理由 |
+|------|------|---|----------|
+| `0x01` | `login` | L1 | 认证与连接建立属控制通道；`capabilities` 位图承载 L2 特性声明，但消息本身属 L1 |
+| `0x02` | `login_ack` | L1 | 同上 |
+| `0x03` | `upload_start` | L1+L2 | 传输参数（`size` / `file_hash`）与业务声明（`file_name` / `mtime` / 共享标志 / 可见性）同体 |
+| `0x04` | `upload_accept` | L1+L2 | 传输参数（`window` / `chunk_size` / 端口 / 安全等级）与业务产物（`file_exists` / `asset_id`）同体 |
+| `0x05` | `download_start` | L1 | 只带内容寻址（`file_hash`）与尺寸，无任何业务标识 |
+| `0x06` | `download_accept` | L1 | 全为会话参数 |
+| `0x07` | `missing_chunks` | L1 | 缺失裁决属传输机制 |
+| `0x08` | `resume_session` | L1 | 会话恢复属传输机制 |
+| `0x09` | `resume_ack` | L1 | 同上 |
+| `0x0A` | `progress_update` | L1 | 进度属传输机制 |
+| `0x0B` | `udp_ready` | L1 | 数据面可用性属传输机制 |
+| `0x0C` | `upload_complete` | L1+L2 | 完成事件属 L1；`asset_id` 是 L2 的业务产物 |
+| `0x0D` | `download_complete` | L1 | 完成事件属 L1 |
+| `0x0E` | `session_pause` | L1 | 会话生命周期属传输机制 |
+| `0x0F` | `session_abort` | L1 | 会话终止属传输机制 |
+| `0x10` | `asset_recall` | L2 | 素材撤回属业务策略 |
+| `0x11` | `asset_recall_complete` | L2 | 同上 |
+| `0x12` | `ping` | L1 | 心跳属控制通道 |
+| `0x13` | `pong` | L1 | 同上 |
+| `0x14` | `reconcile_request` | L1 | 摘要对帐属可靠性机制 |
+| `0x15` | `reconcile_response` | L1 | 同上 |
+| `0x16` | `material_available` | L2 | 共享清单通知属业务策略 |
+| `0x17` | `material_list` | L2 | 共享清单查询属业务策略 |
+| `0x18` | `material_list_ack` | L2 | 同上 |
+| `0x19` | `delivery_offer` | L2 | 主动投递属业务策略，但承载 L1 会话参数 |
+| `0x1A` | `delivery_response` | L2 | 同上 |
+| `0x1B` | `complete_ack` | L1 | 完成回执确认属传输机制 |
+| `0x1C` | `window_update` | L1 | 流控信用属传输机制 |
+| `0x1D` | `peer_start` | L2 | C↔C 编排属业务策略 |
+| `0x1E` | `peer_offer` | L2 | 同上 |
+| `0x1F` | `peer_response` | L2 | 同上 |
+| `0x20` | `peer_accept` | L2 | 同上 |
+| `0x21` | `peer_relay_plan` | L2 | 同上 |
+| `0x22` | `peer_complete` | L2 | 同上 |
+| `0x23` | `peer_transport_switch` | L2 | 同上 |
+| `0x24` | `device_list` | L2 | 设备清单属业务发现 |
+| `0x25` | `device_list_ack` | L2 | 同上 |
+| `0x26` | `asset_set_visibility` | L2 | 可见性变更属业务策略 |
+| `0x27` | `asset_set_visibility_complete` | L2 | 同上 |
 
 ## 消息体布局
 

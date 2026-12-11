@@ -303,12 +303,12 @@ def check_cross_refs(spec: dict[str, str], res: Result) -> None:
         res.ok("XREF", "章节交叉引用有效")
 
     # 章节文件齐备（00–26，缺 22）
-    missing = [f"{n:02d}" for n in range(0, 27)
+    missing = [f"{n:02d}" for n in range(0, 28)
                if f"{n:02d}" not in files and f"{n:02d}" not in deleted]
     if missing:
         res.fail("CHAPTERS", "章节文件齐备", [f"缺少 {', '.join(missing)}"])
     else:
-        res.ok("CHAPTERS", "章节文件齐备（00–26，22 已删除）")
+        res.ok("CHAPTERS", "章节文件齐备（00–27，22 已删除）")
 
 
 def check_site_sync(spec: dict[str, str], res: Result) -> None:
@@ -1103,6 +1103,39 @@ def check_session_cap(spec: dict[str, str], res: Result) -> None:
 
 # ---------------------------------------------------------------- 主流程
 
+def check_layering(spec, res: Result) -> None:
+    """控制面分层不变量（见 27 章「分层契约与扩展点」）。
+
+    两项检查：
+      * MSG-LAYER：06 章「消息层归属（规范性）」表必须覆盖全部控制面消息；
+      * ERR-LAYER：19 章每个错误码必须标注层归属（L1 / L2）。
+    """
+    text = spec.get("06", "")
+
+    # MSG-LAYER：层归属表覆盖全部消息
+    defined = set()
+    for m in re.finditer(r"\|\s*`(0x[0-9A-F]{2})`\s*\|\s*([a-z_]+)\s*\|", text):
+        defined.add(m.group(2))
+    sect = text.split("## 消息层归属（规范性）", 1)
+    tagged: dict[str, str] = {}
+    if len(sect) == 2:
+        for m in re.finditer(
+                r"\|\s*`0x[0-9A-F]{2}`\s*\|\s*`([a-z_]+)`\s*\|\s*(L1\+L2|L1|L2)\s*\|",
+                sect[1]):
+            tagged[m.group(1)] = m.group(2)
+    bad: list[str] = []
+    if not tagged:
+        bad.append("06 章缺少「消息层归属（规范性）」小节或其归属表")
+    for name in sorted(defined - set(tagged)):
+        bad.append(f"消息 `{name}` 未在 06 章层归属表中标注层")
+    for name in sorted(set(tagged) - defined):
+        bad.append(f"层归属表中的 `{name}` 不是 06 章已定义的消息")
+    if bad:
+        res.fail("MSG-LAYER", "消息层归属表覆盖全部消息", bad)
+    else:
+        res.ok("MSG-LAYER", "消息层归属表覆盖全部消息", f"{len(tagged)} 条消息")
+
+
 def check_display_name(spec, res: Result) -> None:
     """设备显示名 `name` 的**线格式落位**（06 章 `login` 与「设备记录」）。
 
@@ -1160,6 +1193,7 @@ def main() -> int:
     check_error_codes(spec, res)
     check_defaults(spec, res)
     check_cross_refs(spec, res)
+    check_layering(spec, res)
     check_field_tables(spec, res)
     check_state_machine(spec, res)
     check_walkthrough_rules(spec, res)

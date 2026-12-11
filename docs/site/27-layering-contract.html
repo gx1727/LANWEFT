@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>27 分层契约与扩展点 — LANWEFT</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <nav class="topnav">
+    <a href="index.html">目录</a>
+    <a href="26-roadmap.html">◀ 26 路线图</a>
+    <a href="../spec/27-layering-contract.md">规范源文</a>
+  </nav>
+
+  <h1>27 分层契约与扩展点</h1>
+
+  <!-- ============ 本章要点（导读文案，手写片段） ============ -->
+    <div class="note blue">
+    <strong>本章要点</strong>：控制面分为 <strong>L1 传输控制层</strong>（会话、块、位图、缺失裁决、流控信用、
+    完整性、恢复、帧同步与心跳）与 <strong>L2 业务控制层</strong>（素材记录、共享清单、可见性、
+    主动投递、设备清单、C↔C 编排）。每条消息与每个错误码的归属分别见
+    <strong>06 章「消息层归属（规范性）」</strong>与 <strong>19 章的层标记</strong>。
+    本章只定义<strong>层间契约</strong>：授权回调、完成事件与业务产物的时序、错误码的跨层映射、
+    以及扩展号段与能力位——<strong>不改变任何线格式</strong>。
+  </div>
+
+  <div class="diagram">
+    <div class="fields" style="--cols:3">
+      <div class="cell f-body wide">控制面（一条 TCP 连接承载多个会话）</div>
+      <div class="cell f-ext half">L1 传输控制层<BR>会话 · 块 · 位图 · 裁决 · 流控 · 完整性 · 恢复</div>
+      <div class="cell f-ext half">L2 业务控制层<BR>素材 · 清单 · 可见性 · 投递 · 设备 · C↔C</div>
+    </div>
+    <div class="caption">
+      层归属是<strong>正交标签</strong>，不是消息体的重新划分：既有消息的定长区大小、
+      字段偏移与语义<strong>不因分层而改变</strong>。
+    </div>
+  </div>
+
+  <div class="note warn">
+    <strong>两条红线</strong>：①L2 策略<strong>必须</strong>与 L1 同进程部署（进程内插件），
+    <strong>不得</strong>拆成跨网络的独立服务——那会产生第二份素材索引与两处裁决点；
+    ②L2 策略不可用时 L1 <strong>必须</strong>拒绝请求（fail closed），
+    <strong>不得</strong>放行。
+  </div>
+
+
+  <!-- ============ 规范正文（源文自动渲染） ============ -->
+  <h2>目标与范围（规范性）</h2>
+<p>本规范的控制面由两层构成：<strong>L1 传输控制层</strong>与 <strong>L2 业务控制层</strong>。
+本章定义两层之间的<strong>契约</strong>，使「业务策略」与「传输机制」可以分别演进。</p>
+<ul>
+<li>本章<strong>不改变</strong>任何线格式：既有消息的定长区大小、字段偏移与语义一律不动。</li>
+<li>消息的层归属以 06 章「消息层归属（规范性）」表为准；
+  错误码的层归属以 19 章的层标记为准。</li>
+<li>本章<strong>不新增</strong>任何控制消息，也<strong>不新增</strong>任何错误码。</li>
+</ul>
+<h2>两层的定义（规范性）</h2>
+<p><strong>L1（传输控制层）</strong>负责与「传什么、怎么传、传得对不对」有关的一切：</p>
+<ul>
+<li>会话生命周期（创建、暂停、恢复、终止）；</li>
+<li>块与符号的切分、位图、缺失裁决与重传决策；</li>
+<li>流控信用（会话级与连接级在途上限）；</li>
+<li>完整性校验（包级校验、文件级摘要、摘要对帐与复核轮）；</li>
+<li>恢复（恢复列表、权威快照、结果交付恢复）；</li>
+<li>控制通道自身的帧同步、心跳与超时。</li>
+</ul>
+<p><strong>L2（业务控制层）</strong>负责与「有什么、给谁看、允不允许」有关的一切：</p>
+<ul>
+<li>素材记录（<code>asset_id</code>、归属、秒传引用权）；</li>
+<li>共享清单与可见性；</li>
+<li>主动投递；</li>
+<li>设备清单（在线状态与展示名）；</li>
+<li>C↔C 编排与授权（share grant、中转策略）。</li>
+</ul>
+<p><strong>层归属是规范性的</strong>：一条消息或一个错误码归哪一层，以 06 章与 19 章的表为准，
+不得由实现自行改判。</p>
+<h2>层间边界（规范性）</h2>
+<ul>
+<li>L1 <strong>不得</strong>包含任何 L2 概念：素材记录、共享清单、可见性取值、
+  目录条目等<strong>不得</strong>出现在 L1 的状态机与消息处理里。</li>
+<li>L2 <strong>不得</strong>实现任何传输机制：块切分、位图、缺失裁决、窗口信用、
+  重传决策<strong>不得</strong>由 L2 决定。</li>
+<li>L2 <strong>可以</strong>构造 L1 的会话参数并发布 L1 消息
+  （如 <code>delivery_offer</code> 携带全套会话参数）。</li>
+</ul>
+<h2>授权回调（规范性）</h2>
+<p>L1 在需要业务裁决时<strong>必须</strong>调用 L2 的回调。回调是<strong>进程内</strong>调用：
+<strong>必须</strong>同步完成，<strong>必须</strong>快速返回，<strong>不得</strong>在回调内发起网络往返。</p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>回调</th>
+<th>触发点</th>
+<th>入参</th>
+<th>出参</th>
+<th>拒绝时的映射</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>can_read</code></td>
+<td><code>download_start</code></td>
+<td><code>device_id</code>、<code>file_hash</code></td>
+<td>允许 / 拒绝</td>
+<td>拒绝 → <code>FILE_NOT_FOUND</code>（非归属方）或 <code>ACL_DENY</code>（归属方越权）</td>
+</tr>
+<tr>
+<td><code>can_write</code></td>
+<td><code>upload_start</code></td>
+<td><code>device_id</code>、<code>file_hash</code>、<code>size</code></td>
+<td>允许 / 拒绝</td>
+<td>拒绝 → <code>ACL_DENY</code></td>
+</tr>
+<tr>
+<td><code>resolve</code></td>
+<td><code>download_start</code></td>
+<td><code>file_hash</code></td>
+<td><code>size</code> 与块参数 / 不存在</td>
+<td>不存在或不可见 → <code>FILE_NOT_FOUND</code></td>
+</tr>
+<tr>
+<td><code>dedup_probe</code></td>
+<td><code>upload_accept</code> 生成前</td>
+<td><code>device_id</code>、<code>file_hash</code></td>
+<td>命中 / 未命中</td>
+<td>探测异常 → 视为未命中（走正常传输），<strong>不得</strong>因探测失败而放行</td>
+</tr>
+<tr>
+<td><code>on_commit</code></td>
+<td>会话进入 COMPLETED</td>
+<td>方向、<code>file_hash</code>、<code>device_id</code></td>
+<td>业务产物标识（如 <code>asset_id</code>）或空</td>
+<td>失败 → 见「完成事件与业务产物」</td>
+</tr>
+<tr>
+<td><code>on_abort</code></td>
+<td>会话进入 ABORTED</td>
+<td><code>session_id</code>、方向、<code>file_hash</code>、终止原因</td>
+<td>无</td>
+<td>无</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>回调<strong>不得</strong>改变 L1 已协商的传输参数
+  （<code>chunk_size</code> / <code>window</code> / <code>connection_window</code> / 安全等级）。</li>
+<li>回调<strong>必须</strong>是幂等的：同一会话的同一裁决重复执行<strong>不得</strong>产生不同结果。</li>
+<li><strong>回调的实现位置（规范性）</strong>：L2 策略<strong>必须</strong>与 L1 同进程部署
+  （Server 进程内的策略插件）。<strong>不得</strong>把 L2 拆成跨网络的独立服务——
+  那会产生第二份素材索引与两处裁决点，并引入新的可用性单点。</li>
+</ul>
+<h2>完成事件与业务产物（规范性）</h2>
+<p>L1 的会话完成（VERIFY → COMMIT，见 10、17 章）与 L2 的素材记录建立是
+<strong>两个事件</strong>，二者<strong>不要求</strong>原子。</p>
+<ul>
+<li>上传方向：L1 提交成功后<strong>必须</strong>调用 <code>on_commit</code>；
+  L2 <strong>必须</strong>在素材记录建立后，才<strong>应当</strong>让该素材出现在共享清单中。</li>
+<li>若 <code>on_commit</code> 失败：L1 的传输<strong>已经成功</strong>，L2 <strong>不得</strong>回滚已传输的内容；
+  L2 <strong>必须</strong>记录失败并<strong>必须</strong>使其可观测（日志与指标）。</li>
+<li>下载方向：L1 提交成功后<strong>必须</strong>调用 <code>on_commit</code>；
+  该回调<strong>不得</strong>创建素材记录。</li>
+<li>终止方向：会话进入 ABORTED 时 L1 <strong>必须</strong>调用 <code>on_abort</code>；
+  L2 <strong>必须</strong>据此清理<strong>未提交</strong>的业务状态。</li>
+</ul>
+<h2>错误码的跨层映射（规范性）</h2>
+<p>错误码的层归属与既有约束见 19 章「错误码分层（规范性）」；本章<strong>不新增</strong>错误码。</p>
+<ul>
+<li>L1 判定会话无法继续时，<strong>必须</strong>以 L1 的<strong>终止类</strong>错误码上线路。</li>
+<li>L2 判定请求不可准入时，<strong>必须</strong>以 L2 的终止类错误码上线路。</li>
+<li>对<strong>非归属方</strong>的可见性拒绝，<strong>必须</strong>统一映射为 <code>FILE_NOT_FOUND</code>，
+  <strong>不得</strong>以 <code>ACL_DENY</code> 区分「文件存在但你无权」与「文件不存在」——
+  否则错误码差异会成为存在性探测信道。</li>
+<li><strong>fail closed（规范性）</strong>：L2 策略不可用（插件未注册、回调超时、判定异常）时，
+  L1 <strong>必须</strong>拒绝该请求并回 <code>ACL_DENY</code>；<strong>不得</strong> fail open（放行）。</li>
+<li>过程类错误码<strong>不得</strong>作为 <code>session_abort.reason</code> 上线路（见 19 章）。</li>
+</ul>
+<h2>扩展点（规范性）</h2>
+<h3>号段划分</h3>
+<div class="card"><table>
+<thead>
+<tr>
+<th>号段</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x01</code>–<code>0x27</code></td>
+<td>既有控制面消息，语义不变</td>
+</tr>
+<tr>
+<td><code>0x00</code>、<code>0x28</code>–<code>0x2F</code></td>
+<td>保留（接收方<strong>必须</strong>按「未识别消息必须忽略」处理）</td>
+</tr>
+<tr>
+<td><code>0x30</code>–<code>0x7F</code></td>
+<td><strong>L2 业务扩展</strong>号段</td>
+</tr>
+<tr>
+<td><code>0x80</code>–<code>0xFF</code></td>
+<td><strong>L1 传输层扩展</strong>号段</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>扩展号段内的消息<strong>必须</strong>是<strong>纯加法</strong>：旧接收方按「未识别消息必须忽略」处理即可。</li>
+<li>L2 扩展消息<strong>必须</strong>由 Server 在 <code>login_ack.capabilities</code> 中以能力位声明；
+  Client <strong>不得</strong>向未置位的 Server 发送该类消息——不支持的 Server 会丢弃该帧
+  且<strong>不回执</strong>，Client 将<strong>无限等待</strong>。</li>
+</ul>
+<h3>能力位分配</h3>
+<ul>
+<li>位序为<strong>低位在前</strong>（见 06 章「能力位」）。</li>
+<li>bit0 = <code>asset_set_visibility</code>（既有）、bit1 = 数据层 TCP（既有）；
+  <strong>bit2 起</strong>留给 L2 业务扩展特性，<strong>一位一特性</strong>。</li>
+<li>未知位<strong>必须</strong>被忽略；旧 Server 恒为 0。</li>
+</ul>
+<h2>明确不做的事（规范性）</h2>
+<h3>线格式分层（P3）不实施</h3>
+<p>把 <code>upload_start</code> / <code>upload_accept</code> / <code>upload_complete</code> 拆成
+「传输请求 + 业务元数据」两段式，<strong>本规范不做</strong>。理由：</p>
+<ul>
+<li>业务字段全部位于消息尾部、标志位与变长区，物理拆分只得到工程洁癖，
+  不换来任何功能性能力；</li>
+<li>代价是控制面往返增加、完成事件与业务产物的时序复杂化、恢复语义重写，
+  以及消息集不兼容（按 08 章「版本比较规则」，0.x 阶段属 <code>minor</code> 级不兼容）；</li>
+<li>同等能力可由本章「扩展点」的号段规划 + 能力位达成（纯加法，零兼容代价）。</li>
+</ul>
+<p><strong>重启条件</strong>：出现第二种业务形态（不只是「文件共享」）且必须与现有业务并存时，
+再评估线格式层面的拆分。</p>
+<h3>L2 不跨网络</h3>
+<p>见「授权回调」中的进程内约束。</p>
+
+  <footer>LANWEFT · 规范文档可视化 · 对应 <a href="../spec/27-layering-contract.md">docs/spec/27-layering-contract.md</a></footer>
+</div>
+</body>
+</html>

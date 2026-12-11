@@ -58,6 +58,7 @@ CHAP_FILES = {
     "20": "20-security-model", "21": "21-acl-and-auth",
     "23": "23-client-identity", "24": "24-sequence-diagrams",
     "25": "25-normative-marking", "26": "26-roadmap",
+    "27": "27-layering-contract",
 }
 
 
