@@ -859,6 +859,10 @@ RESYNC（仅诊断，不恢复协议状态机）
 <td><code>visibility</code></td>
 <td><code>0</code> = PRIVATE、<code>1</code> = SHARED、<code>2</code>–<code>127</code> 预留（<code>2</code> 规划为部门、<code>3</code> 为组织）、<code>128</code>–<code>255</code> 非法；见「可见性枚举」</td>
 </tr>
+<tr>
+<td><code>media_kind</code></td>
+<td><code>0</code> = UNKNOWN、<code>1</code> = IMAGE、<code>2</code> = VIDEO、<code>3</code> = AUDIO、<code>4</code> = DOCUMENT、<code>5</code> = ARCHIVE、<code>6</code> = EXECUTABLE、<code>7</code> = OTHER；见「素材类型枚举」</td>
+</tr>
 </tbody>
 </table></div>
 <h3>可见性枚举（规范性）</h3>
@@ -903,6 +907,68 @@ RESYNC（仅诊断，不恢复协议状态机）
   <strong>必须</strong>按 <code>PRIVATE</code> 处理；<strong>不得</strong>因未知枚举值丢弃帧或断开连接。</li>
 <li><strong>预置素材不是一种可见性</strong>：它由「<code>owner_device_id</code> 为空串」推导（归 Server），
   与可见性正交（见 09 章）。</li>
+</ul>
+<h3>素材类型枚举（规范性）</h3>
+<p>素材条目的<strong>类型</strong>由 Server 对文件<strong>内容</strong>的实测得出，<strong>不得</strong>由文件名后缀推断。</p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>值</th>
+<th>名称</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code></td>
+<td><code>UNKNOWN</code></td>
+<td>未探测（或探测不出）</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td><code>IMAGE</code></td>
+<td>图片</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td><code>VIDEO</code></td>
+<td>视频</td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td><code>AUDIO</code></td>
+<td>音频</td>
+</tr>
+<tr>
+<td><code>4</code></td>
+<td><code>DOCUMENT</code></td>
+<td>文档</td>
+</tr>
+<tr>
+<td><code>5</code></td>
+<td><code>ARCHIVE</code></td>
+<td>压缩包</td>
+</tr>
+<tr>
+<td><code>6</code></td>
+<td><code>EXECUTABLE</code></td>
+<td>可执行文件</td>
+</tr>
+<tr>
+<td><code>7</code></td>
+<td><code>OTHER</code></td>
+<td>其它</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>实测而非声明（规范性）</strong>：类型<strong>必须</strong>来自对文件内容的探测。文件名后缀可被任意
+  改名，不构成类型依据 —— 依据后缀决定「能不能内联渲染」「能不能按图片解码」会
+  失去安全边界。Server 侧据此产出的准入判定同样以实测类型为准。</li>
+<li><strong>未知值（规范性）</strong>：接收方读到未定义的 <code>media_kind</code> 值时，<strong>必须</strong>按 <code>OTHER</code> 处理；
+  <strong>不得</strong>因未知值丢弃帧或断开连接。</li>
+<li><strong>类型是提交时的终值（规范性）</strong>：类型在素材<strong>提交落盘</strong>时探测确定。Client 收到的
+  <code>media_kind</code> 即最终类型；此后<strong>不得</strong>改变。</li>
 </ul>
 <h3>记录内联字符串（说明）</h3>
 <p><code>login_ack</code> 的会话快照记录含一个可变的错误码字符串。
@@ -3952,7 +4018,7 @@ Client 可用 <code>file_hash</code> 单独定位，也可用 <code>asset_id</co
 <td>1</td>
 <td>flags</td>
 <td>u8</td>
-<td>bit0 = <strong>共享</strong>；bit1 = <code>visibility</code> 有效；bit2-7 保留</td>
+<td>bit0 = <strong>共享</strong>；bit1 = <code>visibility</code> 有效；bit2 = <code>media_kind</code> 有效；bit3-7 保留</td>
 </tr>
 <tr>
 <td>29</td>
@@ -3971,9 +4037,9 @@ Client 可用 <code>file_hash</code> 单独定位，也可用 <code>asset_id</co
 <tr>
 <td>31</td>
 <td>1</td>
-<td>reserved</td>
-<td>—</td>
-<td>保留</td>
+<td>media_kind</td>
+<td>enum8</td>
+<td><strong>原 <code>reserved[1]</code></strong>；仅当 <code>flags.bit2 = 1</code> 时有效</td>
 </tr>
 </tbody>
 </table></div>
@@ -3992,6 +4058,10 @@ Client 可用 <code>file_hash</code> 单独定位，也可用 <code>asset_id</co
   新实现<strong>应当</strong>以 <code>visibility</code> 为准。</li>
 <li><code>owner_device_id</code> 为空串时表示该素材归 <strong>Server</strong> 所有（预置素材）；
   否则为素材的<strong>归属 <code>device_id</code></strong>（见 09 章「素材可见性与共享清单」）。</li>
+<li><code>flags.bit2 = 1</code> 时，偏移 31 给出该条目的<strong>实测</strong>素材类型（见「素材类型枚举」）；
+  <code>flags.bit2 = 0</code> 时接收方<strong>必须</strong>按 <code>UNKNOWN</code> 处理 —— 旧 Server 恒为 0。</li>
+<li><strong>旧端兼容（规范性）</strong>：偏移 31 原本是记录内的 <code>reserved</code>。旧接收方按「记录内
+  <code>reserved</code> 非 0 <strong>必须忽略</strong>」处理（见「帧级错误处理」），故本字段对旧端透明。</li>
 </ul>
 <h3>material_available（<code>0x16</code>）</h3>
 <p><strong>定长区（8 字节）</strong></p>

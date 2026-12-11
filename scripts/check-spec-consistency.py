@@ -185,6 +185,8 @@ NON_ERROR_TOKENS = {
     "FLAG_PEER_PROBE",
     # 可见性枚举值（06 章「可见性枚举」）：不是错误码，也不是会话状态
     "PRIVATE", "SHARED",
+    # 素材类型枚举值（06 章「素材类型枚举」）：不是错误码，也不是会话状态
+    "UNKNOWN", "IMAGE", "VIDEO", "AUDIO", "DOCUMENT", "ARCHIVE", "EXECUTABLE", "OTHER",
     # 能力位（06 章「能力位」）：不是错误码，也不是会话状态
     "DATA_PLANE_TCP",
     # 其它系统常量

@@ -1378,6 +1378,11 @@
 <td>文档性质与标注规范改写：明确「协议设计说明书」，规定设计理由与实现细节的边界</td>
 <td>00、25</td>
 </tr>
+<tr>
+<td>2026-12-11</td>
+<td><strong>素材类型实测（<code>media_kind</code>）</strong>：素材条目记录新增<strong>实测</strong>的素材类型 —— 定长区偏移 31（原 <code>reserved[1]</code>）承载 <code>media_kind</code>（enum8：<code>0</code> = UNKNOWN、<code>1</code> = IMAGE、<code>2</code> = VIDEO、<code>3</code> = AUDIO、<code>4</code> = DOCUMENT、<code>5</code> = ARCHIVE、<code>6</code> = EXECUTABLE、<code>7</code> = OTHER），<code>flags.bit2</code> 表示该字段有效。新增 06 章「素材类型枚举（规范性）」与 09 章「素材类型由内容实测（规范性）」：类型<strong>必须</strong>来自对文件内容的探测，<strong>不得</strong>由文件名后缀推断。落点选在记录内既有 <code>reserved</code> 区，符合 06 章「内联重复记录例外」；旧接收方按「记录内 <code>reserved</code> 非 0 必须忽略」处理，故对旧端透明。<strong>不新增控制消息、不占能力位</strong>，<strong>版本号不变</strong>（变更以本记录为准）</td>
+<td>06、09、26</td>
+</tr>
 </tbody>
 </table></div>
 <blockquote>

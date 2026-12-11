@@ -347,6 +347,7 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 | `missing_chunks.mode` | `0` = report，`1` = request |
 | `proto_version` | 三个 `u8`：`major` / `minor` / `patch`，按 major → minor → patch 逐段数值比较（见 08 章「版本比较规则」） |
 | `visibility` | `0` = PRIVATE、`1` = SHARED、`2`–`127` 预留（`2` 规划为部门、`3` 为组织）、`128`–`255` 非法；见「可见性枚举」 |
+| `media_kind` | `0` = UNKNOWN、`1` = IMAGE、`2` = VIDEO、`3` = AUDIO、`4` = DOCUMENT、`5` = ARCHIVE、`6` = EXECUTABLE、`7` = OTHER；见「素材类型枚举」 |
 
 ### 可见性枚举（规范性）
 
@@ -367,6 +368,29 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
   **必须**按 `PRIVATE` 处理；**不得**因未知枚举值丢弃帧或断开连接。
 - **预置素材不是一种可见性**：它由「`owner_device_id` 为空串」推导（归 Server），
   与可见性正交（见 09 章）。
+
+### 素材类型枚举（规范性）
+
+素材条目的**类型**由 Server 对文件**内容**的实测得出，**不得**由文件名后缀推断。
+
+| 值 | 名称 | 含义 |
+|----|------|------|
+| `0` | `UNKNOWN` | 未探测（或探测不出） |
+| `1` | `IMAGE` | 图片 |
+| `2` | `VIDEO` | 视频 |
+| `3` | `AUDIO` | 音频 |
+| `4` | `DOCUMENT` | 文档 |
+| `5` | `ARCHIVE` | 压缩包 |
+| `6` | `EXECUTABLE` | 可执行文件 |
+| `7` | `OTHER` | 其它 |
+
+- **实测而非声明（规范性）**：类型**必须**来自对文件内容的探测。文件名后缀可被任意
+  改名，不构成类型依据 —— 依据后缀决定「能不能内联渲染」「能不能按图片解码」会
+  失去安全边界。Server 侧据此产出的准入判定同样以实测类型为准。
+- **未知值（规范性）**：接收方读到未定义的 `media_kind` 值时，**必须**按 `OTHER` 处理；
+  **不得**因未知值丢弃帧或断开连接。
+- **类型是提交时的终值（规范性）**：类型在素材**提交落盘**时探测确定。Client 收到的
+  `media_kind` 即最终类型；此后**不得**改变。
 
 ### 记录内联字符串（说明）
 
@@ -1524,10 +1548,10 @@ Client 可用 `file_hash` 单独定位，也可用 `asset_id` 精确定位到某
 | 16 | 8 | mtime | u64 | 文件修改时间戳（UTC 秒） |
 | 24 | 2 | name_len | u16 | `file_name` 字节数（UTF-8，不含 NUL） |
 | 26 | 2 | asset_id_len | u16 | `asset_id` 字节数（UTF-8，不含 NUL） |
-| 28 | 1 | flags | u8 | bit0 = **共享**；bit1 = `visibility` 有效；bit2-7 保留 |
+| 28 | 1 | flags | u8 | bit0 = **共享**；bit1 = `visibility` 有效；bit2 = `media_kind` 有效；bit3-7 保留 |
 | 29 | 1 | owner_len | u8 | `owner_device_id` 字节数（UTF-8，不含 NUL） |
 | 30 | 1 | visibility | enum8 | **原 `reserved[0]`**；仅当 `flags.bit1 = 1` 时有效 |
-| 31 | 1 | reserved | — | 保留 |
+| 31 | 1 | media_kind | enum8 | **原 `reserved[1]`**；仅当 `flags.bit2 = 1` 时有效 |
 
 紧随定长区之后依次是：`file_hash`（`hash32`，32 字节）、
 `file_name`（`name_len` 字节）、`asset_id`（`asset_id_len` 字节）、
@@ -1544,6 +1568,10 @@ Client 可用 `file_hash` 单独定位，也可用 `asset_id` 精确定位到某
   新实现**应当**以 `visibility` 为准。
 - `owner_device_id` 为空串时表示该素材归 **Server** 所有（预置素材）；
   否则为素材的**归属 `device_id`**（见 09 章「素材可见性与共享清单」）。
+- `flags.bit2 = 1` 时，偏移 31 给出该条目的**实测**素材类型（见「素材类型枚举」）；
+  `flags.bit2 = 0` 时接收方**必须**按 `UNKNOWN` 处理 —— 旧 Server 恒为 0。
+- **旧端兼容（规范性）**：偏移 31 原本是记录内的 `reserved`。旧接收方按「记录内
+  `reserved` 非 0 **必须忽略**」处理（见「帧级错误处理」），故本字段对旧端透明。
 
 ### material_available（`0x16`）
 

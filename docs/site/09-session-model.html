@@ -385,7 +385,10 @@ size ≤ 1200 × (2³² − 1) ≈ 5.15 TB
   归属方的视图中，共享素材记录与自己上传的私有素材记录并列。</li>
 <li>所有素材记录沿用 <code>asset_id</code> 标识（见 06 章）。</li>
 <li>Server <strong>必须</strong>为每条素材记录维护：素材记录、<code>file_hash</code>、<code>size</code>、
-  <code>mtime</code>、<code>file_name</code>、可见性，以及一个<strong>单调递增</strong>的 <code>seq</code>。</li>
+  <code>mtime</code>、<code>file_name</code>、可见性、<strong>实测的素材类型</strong>，以及一个<strong>单调递增</strong>的 <code>seq</code>。</li>
+<li><strong>素材类型由内容实测（规范性）</strong>：Server <strong>必须</strong>按文件<strong>内容</strong>探测素材类型
+  （见 06 章「素材类型枚举」），<strong>不得</strong>由文件名后缀推断 —— 后缀可被任意改名，
+  不构成类型依据；据此产出的准入判定同样以实测类型为准。</li>
 <li><code>seq</code> <strong>必须</strong>在 Server 侧<strong>全局单调递增</strong>且<strong>不复用</strong>；
   Client 以它作为增量水位与分页游标（见下）。</li>
 </ul>
