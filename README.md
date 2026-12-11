@@ -55,6 +55,7 @@
 | [10](docs/spec/10-state-machine.md) | 状态机 | [24](docs/spec/24-sequence-diagrams.md) | 端到端时序 |
 | [11](docs/spec/11-flow-control.md) | 流控 | [25](docs/spec/25-normative-marking.md) | 非规范性内容标注规范 |
 | [12](docs/spec/12-reliability-model.md) | 可靠性模型 | [26](docs/spec/26-roadmap.md) | 下一阶段与路线图 |
+|  |  | [27](docs/spec/27-layering-contract.md) | 分层契约与扩展点 |
 
 ### 阅读顺序
 
