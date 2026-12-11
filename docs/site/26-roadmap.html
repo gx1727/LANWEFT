@@ -361,6 +361,18 @@
   <code>batch_gap_us</code> 初值 2000µs；<code>window</code> 规范默认值 8192、<code>connection_window</code> 16384
   （见 11 章）。默认突发约 300 KB，AIMD 仍为推荐性发送端策略。</li>
 </ul>
+<h3>控制面线格式分层（P3，暂不实施）</h3>
+<p>把 <code>upload_start</code> / <code>upload_accept</code> / <code>upload_complete</code> 拆成「传输请求 + 业务元数据」
+两段式，<strong>本规范暂不实施</strong>，理由：</p>
+<ul>
+<li>业务字段全部位于消息尾部、标志位与变长区，物理拆分只得到工程洁癖，
+  不换来任何功能性能力；</li>
+<li>代价是控制面往返增加、完成事件与业务产物的时序复杂化、恢复语义重写，
+  以及消息集不兼容（按 08 章「版本比较规则」，0.x 阶段属 <code>minor</code> 级不兼容）；</li>
+<li>同等能力可由 27 章「扩展点」的号段规划 + 能力位达成（纯加法，零兼容代价）。</li>
+</ul>
+<p><strong>重启条件</strong>：出现第二种业务形态（不只是「文件共享」）且必须与现有业务并存时，
+再评估线格式层面的拆分。</p>
 <h3>缺失列表的编码效率</h3>
 <ul>
 <li><strong>现状</strong>：18 章规定单条 <code>missing_chunks</code> 最多 4096 条，逐个 <code>chunk_id</code> 编码。
@@ -1387,6 +1399,11 @@
 <td>2026-12-11</td>
 <td><strong>设备显示名（<code>name</code>）回填规范</strong>：①06 章 <code>login</code>（<code>0x01</code>）变长区在 <code>device_id</code> 与 <code>token</code> <strong>之间</strong>插入 <code>name</code>（<code>str</code>，设备显示名，空串表示未提供），并新增「显示名 <code>name</code>（规范性）」：展示名<strong>不是</strong>身份、<strong>不得</strong>参与认证 / 授权 / 审计判定、<strong>不得</strong>含凭据类信息、长度由 <code>u16</code> 承载（最多 65535 字节）、非空值覆盖旧值而空串不覆盖；②06 章「设备记录」（<code>device_list_ack</code> 用）在 <code>device_id</code> 与 <code>flags</code> <strong>之间</strong>插入 <code>name</code>，「最小披露」条款相应补上显示名（仍<strong>不得</strong>返回地址、端点、令牌与素材）；③23 章新增「显示名（规范性）」并在「隐私」补「显示名不得包含凭据类信息」；④02 / 99 章补词条。<strong>线格式不兼容</strong>：字段插在变长区<strong>中部</strong>，按旧版解码会把 <code>name</code> 读作 <code>token</code>（<code>login</code>）、把其长度字节读作 <code>flags</code>（设备记录）→ <strong>两端须同步升级</strong>，不得仅凭 <code>minor</code> 相同假定可互通（见 08 章「版本比较规则」）。<strong>版本号不变</strong>（变更以本记录为准）</td>
 <td>02、06、23、26、99</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td><strong>控制面分层落地（L1 传输控制层 / L2 业务控制层）</strong>：①06 章新增「消息层归属（规范性）」小节，给出 39 条消息的层归属（L1 18 条 / L2 18 条 / 混合 3 条）——层归属是<strong>正交标签</strong>，<strong>不改变</strong>任何线格式与既有消息语义；②19 章每个错误码加层标记（L1 38 个 / L2 7 个：<code>FILE_NOT_FOUND</code>、<code>DELIVERY_DECLINED</code>、<code>PEER_DECLINED</code>、<code>PEER_UNREACHABLE</code>、<code>PEER_RELAY_UNAVAILABLE</code>、<code>ACL_DENY</code>、<code>VISIBILITY_UNSUPPORTED</code>），并新增「错误码分层（规范性）」小节，明确跨层映射与「对非归属方的可见性拒绝统一映射为 <code>FILE_NOT_FOUND</code>」；③新增 27 章「分层契约与扩展点」，定义两层边界、6 个授权回调（<code>can_read</code> / <code>can_write</code> / <code>resolve</code> / <code>dedup_probe</code> / <code>on_commit</code> / <code>on_abort</code>）、完成事件与业务产物的时序、错误码跨层映射、fail closed 约束，以及号段划分（<code>0x30</code>–<code>0x7F</code> 归 L2、<code>0x80</code>–<code>0xFF</code> 归 L1）；④<strong>线格式分层（P3）明确不实施</strong>，理由与重启条件记入本章「待定议题」。<strong>版本号不变</strong>（变更以本记录为准）</td>
+<td>02、06、19、26、27、99、README、site</td>
 </tr>
 </tbody>
 </table></div>
