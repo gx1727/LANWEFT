@@ -1135,6 +1135,18 @@ def check_layering(spec, res: Result) -> None:
     else:
         res.ok("MSG-LAYER", "消息层归属表覆盖全部消息", f"{len(tagged)} 条消息")
 
+    # ERR-LAYER：19 章每个错误码必须带层标记（L1 / L2）
+    err_text = spec.get("19", "")
+    codes = re.findall(r"^- `([A-Z][A-Z0-9_]+)`", err_text, re.M)
+    marked = {m.group(1) for m in
+              re.finditer(r"^- `([A-Z][A-Z0-9_]+)`（(L1|L2)）", err_text, re.M)}
+    bad2 = [f"错误码 `{c}` 缺少层标记（L1 或 L2）"
+            for c in sorted(set(codes) - marked)]
+    if bad2:
+        res.fail("ERR-LAYER", "错误码均标注层归属", bad2)
+    else:
+        res.ok("ERR-LAYER", "错误码均标注层归属", f"{len(codes)} 个错误码")
+
 
 def check_display_name(spec, res: Result) -> None:
     """设备显示名 `name` 的**线格式落位**（06 章 `login` 与「设备记录」）。

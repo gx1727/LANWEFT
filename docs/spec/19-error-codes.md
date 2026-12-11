@@ -34,94 +34,94 @@
 
 ### SESSION
 
-- `SESSION_NOT_FOUND`：会话不存在或已终止
-- `SESSION_ABORTED`：会话被服务端终止
-- `FILE_NOT_FOUND`：请求的文件在 Server 上不存在或不可拉取
+- `SESSION_NOT_FOUND`（L1）：会话不存在或已终止
+- `SESSION_ABORTED`（L1）：会话被服务端终止
+- `FILE_NOT_FOUND`（L2）：请求的文件在 Server 上不存在或不可拉取
   （含共享清单条目已被移除的情形）；Server **必须**以 `session_abort` 拒绝
-- `DELIVERY_DECLINED`：接收方拒绝该次主动投递
+- `DELIVERY_DECLINED`（L2）：接收方拒绝该次主动投递
   （策略、配额或用户决定）；经 `delivery_response.code` 表达，
   Server **必须**以 `session_abort`（`reason` = `DELIVERY_DECLINED`）终止会话
-- `INVALID_STATE`：当前状态不允许该操作
-- `TOO_MANY_SESSIONS`：单条控制连接上的并发会话数已达上限
+- `INVALID_STATE`（L1）：当前状态不允许该操作
+- `TOO_MANY_SESSIONS`（L1）：单条控制连接上的并发会话数已达上限
   （`max_sessions_per_connection` = 64，见 09 章）；
   Server **必须**以 `session_abort`（`reason` = `TOO_MANY_SESSIONS`）拒绝该请求
-- `PEER_DECLINED`：接收方拒绝该次 C↔C 传输（策略、配额或用户决定）；
+- `PEER_DECLINED`（L2）：接收方拒绝该次 C↔C 传输（策略、配额或用户决定）；
   Server **必须**以 `session_abort`（`reason` = `PEER_DECLINED`）终止
-- `PEER_UNREACHABLE`：peer 直连探测失败，且未允许/无法使用中转
-- `PEER_RELAY_UNAVAILABLE`：直连不可用且中转不可用（无端点、容量不足或策略禁止）；
+- `PEER_UNREACHABLE`（L2）：peer 直连探测失败，且未允许/无法使用中转
+- `PEER_RELAY_UNAVAILABLE`（L2）：直连不可用且中转不可用（无端点、容量不足或策略禁止）；
   Server **必须**以 `session_abort` 终止并清理中转资源
 
 ### TRANSPORT
 
-- `UDP_UNAVAILABLE`：UDP 探测失败
-- `TCP_ERROR`：TCP 数据面通道错误（连接被拒、帧同步失败等）
-- `BIND_FAILED`：数据面端口绑定失败
-- `CONNECTION_FAILED`：控制通道连接失败
-- `CONNECTION_CLOSED`：控制连接已关闭（对端断开或超时）
-- `NETWORK_ERROR`：网络错误
+- `UDP_UNAVAILABLE`（L1）：UDP 探测失败
+- `TCP_ERROR`（L1）：TCP 数据面通道错误（连接被拒、帧同步失败等）
+- `BIND_FAILED`（L1）：数据面端口绑定失败
+- `CONNECTION_FAILED`（L1）：控制通道连接失败
+- `CONNECTION_CLOSED`（L1）：控制连接已关闭（对端断开或超时）
+- `NETWORK_ERROR`（L1）：网络错误
 
 ### INTEGRITY
 
-- `CRC32_INVALID`：包级校验失败（lv1；丢弃该包，不标记位图）
-- `AUTH_TAG_INVALID`：包级 keyed MAC / AEAD 校验失败（lv2/lv3；丢弃该包，不标记位图）
-- `FILE_HASH_MISMATCH`：文件级内容哈希不一致（**必须**按恢复阶梯处理：
+- `CRC32_INVALID`（L1）：包级校验失败（lv1；丢弃该包，不标记位图）
+- `AUTH_TAG_INVALID`（L1）：包级 keyed MAC / AEAD 校验失败（lv2/lv3；丢弃该包，不标记位图）
+- `FILE_HASH_MISMATCH`（L1）：文件级内容哈希不一致（**必须**按恢复阶梯处理：
   摘要对帐 → 复核轮 → 仍失配才以 `session_abort` 终止会话，见 12 章）
-- `SOURCE_FILE_MISMATCH`：发送方的源文件与请求的 `file_hash` 不符
+- `SOURCE_FILE_MISMATCH`（L1）：发送方的源文件与请求的 `file_hash` 不符
   （摘要对帐的**根区间**摘要双方一致时判定，见 12 章）；
   接收方**必须**以 `session_abort` 终止会话，**不得**再进入复核轮
-- `INVALID_CHUNK`：chunk_id 越界或非法
-- `CHUNK_ALREADY_RECEIVED`：重复 chunk（幂等丢弃）
+- `INVALID_CHUNK`（L1）：chunk_id 越界或非法
+- `CHUNK_ALREADY_RECEIVED`（L1）：重复 chunk（幂等丢弃）
 
 ### AUTH
 
-- `ACL_DENY`：ACL 拒绝访问
-- `VISIBILITY_UNSUPPORTED`：请求的可见性值不是 Server 已实现的
+- `ACL_DENY`（L2）：ACL 拒绝访问
+- `VISIBILITY_UNSUPPORTED`（L2）：请求的可见性值不是 Server 已实现的
   （当前只支持 `PRIVATE` 与 `SHARED`，见 06 章「可见性枚举」）；
   经 `asset_set_visibility_complete.code` 表达，Server **不得**把未知值静默降级为
   `PRIVATE`
-- `CLIENT_ID_INVALID`：client_id 非法
-- `LOGIN_FAILED`：登录认证失败
-- `PROTO_VERSION_UNSUPPORTED`：协议版本不受支持（见 06 章 `login` / `login_ack`）
-- `SECURITY_LEVEL_UNSUPPORTED`：Client 支持的最高安全等级 / 套件低于 Server 的
+- `CLIENT_ID_INVALID`（L1）：client_id 非法
+- `LOGIN_FAILED`（L1）：登录认证失败
+- `PROTO_VERSION_UNSUPPORTED`（L1）：协议版本不受支持（见 06 章 `login` / `login_ack`）
+- `SECURITY_LEVEL_UNSUPPORTED`（L1）：Client 支持的最高安全等级 / 套件低于 Server 的
   `security_min_level` 或 `security_suites`，无法协商（见 20 章）；Server **必须**以
   `login_ack`（fail）或对应拒绝消息终止，**不得**静默降级
-- `FILE_TOO_LARGE`：声明的文件大小超出 `chunk_count` / `symbol_count` 的 u32 上限，
+- `FILE_TOO_LARGE`（L1）：声明的文件大小超出 `chunk_count` / `symbol_count` 的 u32 上限，
   或 `chunk_size` 不是 `symbol_size` 的整数倍 / `S` 超出 `[1, 64]`
   （见 09 章「文件大小上限与块参数校验」）；Server **必须**以 `session_abort`
   （`reason` = `FILE_TOO_LARGE`）拒绝该请求，且**不得**创建会话
 
 ### TIMEOUT
 
-- `TIMEOUT_NO_ACTIVITY`：长时间无活动导致超时（会话级，60 秒）
-- `TIMEOUT_PROBE`：UDP 探测超时
-- `TIMEOUT_HEARTBEAT`：控制连接心跳超时（30 秒无任何消息，见 06 章）
-- `TRANSFER_STALLED`：会话在 `stall_timeout`（10 秒）内没有任何缺失块到达且仍有缺失，
+- `TIMEOUT_NO_ACTIVITY`（L1）：长时间无活动导致超时（会话级，60 秒）
+- `TIMEOUT_PROBE`（L1）：UDP 探测超时
+- `TIMEOUT_HEARTBEAT`（L1）：控制连接心跳超时（30 秒无任何消息，见 06 章）
+- `TRANSFER_STALLED`（L1）：会话在 `stall_timeout`（10 秒）内没有任何缺失块到达且仍有缺失，
   接收方终止（见 12 章「停滞检测与升级」）
 
 ### STORAGE
 
-- `DATABASE_ERROR`：持久化失败（位图 / 会话元数据落盘）
-- `STORAGE_FULL`：接收方存储空间不足，无法容纳投递的文件；
+- `DATABASE_ERROR`（L1）：持久化失败（位图 / 会话元数据落盘）
+- `STORAGE_FULL`（L1）：接收方存储空间不足，无法容纳投递的文件；
   经 `delivery_response.code` 表达
-- `FILESYSTEM_ERROR`：文件系统操作失败
-- `SOURCE_READ_ERROR`：发送方读取源文件失败；发送侧据此立即终止会话
+- `FILESYSTEM_ERROR`（L1）：文件系统操作失败
+- `SOURCE_READ_ERROR`（L1）：发送方读取源文件失败；发送侧据此立即终止会话
   （见 10 章「终止权」、12 章「停滞检测与升级」）
 
 ### PROTOCOL
 
-- `MAGIC_MISMATCH`：帧头魔数不匹配，判定**失步**
+- `MAGIC_MISMATCH`（L1）：帧头魔数不匹配，判定**失步**
   （控制面与 TCP 数据面帧的 `magic` 均为 `0x574E414C`；见 06、07 章）
-- `HEADER_CRC_INVALID`：帧头 CRC32（CRC-32/ISO-HDLC）校验失败，判定**失步**
+- `HEADER_CRC_INVALID`（L1）：帧头 CRC32（CRC-32/ISO-HDLC）校验失败，判定**失步**
   （见 06、07 章「帧头校验码」）
-- `FRAME_LEN_INVALID`：帧长越界（`frame_len` < 帧头长度或 > `max_frame_len`），
+- `FRAME_LEN_INVALID`（L1）：帧长越界（`frame_len` < 帧头长度或 > `max_frame_len`），
   判定**失步**；读取指针无法可信推进
-- `INVALID_PACKET`：数据包格式非法（长度不足、越界等）
-- `SESSION_ID_MISMATCH`：session_id 不匹配
-- `SERIALIZATION_ERROR`：控制帧解码失败（定长区长度不足、变长区越界、取值违反约束等）
-- `PEER_TOKEN_INVALID`：PROBE token 不匹配（C↔S 的 `link_token` 或 peer 的 `transfer_token`；
+- `INVALID_PACKET`（L1）：数据包格式非法（长度不足、越界等）
+- `SESSION_ID_MISMATCH`（L1）：session_id 不匹配
+- `SERIALIZATION_ERROR`（L1）：控制帧解码失败（定长区长度不足、变长区越界、取值违反约束等）
+- `PEER_TOKEN_INVALID`（L1）：PROBE token 不匹配（C↔S 的 `link_token` 或 peer 的 `transfer_token`；
   丢弃该 PROBE，不绑定端点）
-- `CONTROL_ERROR`：控制面错误
-- `UNKNOWN_ERROR`：未分类错误
+- `CONTROL_ERROR`（L1）：控制面错误
+- `UNKNOWN_ERROR`（L1）：未分类错误
 
 ## 终止类与过程类（规范性）
 
@@ -161,6 +161,28 @@
 - 失步类错误（`MAGIC_MISMATCH` / `HEADER_CRC_INVALID` / `FRAME_LEN_INVALID`）
   属过程类：它们导致**连接**关闭，会话进入 13 章「中断处理」，
   **不是**会话的终止原因。
+
+## 错误码分层（规范性）
+
+错误码按其**产生与裁决的层**分为 L1（传输控制层）与 L2（业务控制层），
+分层定义见 [27 章](27-layering-contract.md)。层归属**不改变**任何错误码的
+上线路方式、终止类 / 过程类划分与既有语义。
+
+- **L1 错误码**由传输机制产生，或由控制通道自身的校验产生，
+  对**会话是否可继续**作最终裁决。
+- **L2 错误码**由业务策略产生，表达**内容级准入**的拒绝
+  （内容不存在、不可见、策略拒绝、可见性值不被支持）。
+
+**跨层映射（规范性）**：
+
+- L1 判定会话无法继续时，**必须**以 L1 的**终止类**错误码上线路
+  （终止类 / 过程类的既有划分见本章「终止类与过程类」）。
+- L2 判定请求不可准入时，**必须**以 L2 的终止类错误码上线路。
+- 对**非归属方**的可见性拒绝，**必须**统一映射为 `FILE_NOT_FOUND`，
+  **不得**以 `ACL_DENY` 区分「文件存在但你无权」与「文件不存在」——
+  否则错误码差异会成为存在性探测信道。
+- L2 策略不可用时，**必须**按 27 章「错误码的跨层映射」的 **fail closed**
+  规则拒绝请求，**不得**放行。
 
 ## 行为
 
