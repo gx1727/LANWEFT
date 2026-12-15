@@ -71,6 +71,7 @@
 <ul>
 <li>素材记录（<code>asset_id</code>、归属、秒传引用权）；</li>
 <li>共享清单与可见性；</li>
+<li>文件夹与路径命名空间、目录条目；</li>
 <li>主动投递；</li>
 <li>设备清单（在线状态与展示名）；</li>
 <li>C↔C 编排与授权（share grant、中转策略）。</li>
@@ -80,7 +81,7 @@
 <h2>层间边界（规范性）</h2>
 <ul>
 <li>L1 <strong>不得</strong>包含任何 L2 概念：素材记录、共享清单、可见性取值、
-  目录条目等<strong>不得</strong>出现在 L1 的状态机与消息处理里。</li>
+  目录条目、文件夹路径等<strong>不得</strong>出现在 L1 的状态机与消息处理里。</li>
 <li>L2 <strong>不得</strong>实现任何传输机制：块切分、位图、缺失裁决、窗口信用、
   重传决策<strong>不得</strong>由 L2 决定。</li>
 <li>L2 <strong>可以</strong>构造 L1 的会话参数并发布 L1 消息
@@ -207,6 +208,10 @@
 </table></div>
 <ul>
 <li>扩展号段内的消息<strong>必须</strong>是<strong>纯加法</strong>：旧接收方按「未识别消息必须忽略」处理即可。</li>
+<li>当前已分配的 L2 扩展消息：</li>
+<li><code>0x30</code> / <code>0x31</code>：<code>asset_thumbnail</code> / <code>asset_thumbnail_ack</code>（素材缩略图，纯加法）；</li>
+<li><code>0x32</code> / <code>0x33</code>：<code>biz_command</code> / <code>biz_command_ack</code>（L2 通用业务命令信封，
+    承载文件夹 / 移动等；<strong>目录条目属 L2，不得进入 L1 状态机</strong>）。</li>
 <li>L2 扩展消息<strong>必须</strong>由 Server 在 <code>login_ack.capabilities</code> 中以能力位声明；
   Client <strong>不得</strong>向未置位的 Server 发送该类消息——不支持的 Server 会丢弃该帧
   且<strong>不回执</strong>，Client 将<strong>无限等待</strong>。</li>
@@ -214,7 +219,9 @@
 <h3>能力位分配</h3>
 <ul>
 <li>位序为<strong>低位在前</strong>（见 06 章「能力位」）。</li>
-<li>bit0 = <code>asset_set_visibility</code>（既有）、bit1 = 数据层 TCP（既有）；
+<li>bit0 = <code>asset_set_visibility</code>（既有）、bit1 = 数据层 TCP（既有）、
+  bit2 = <code>asset_thumbnail</code>（<code>ASSET_THUMBNAIL</code>）、
+  bit3 = <code>biz_command</code> / <code>biz_command_ack</code>（<code>BIZ_COMMAND</code>）；
   <strong>bit2 起</strong>留给 L2 业务扩展特性，<strong>一位一特性</strong>。</li>
 <li>未知位<strong>必须</strong>被忽略；旧 Server 恒为 0。</li>
 </ul>

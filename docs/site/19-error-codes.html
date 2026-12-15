@@ -115,6 +115,11 @@
 <td>未删除时的错误码（符号名，<code>str</code>）；成功删除时为空串（长度 0）</td>
 </tr>
 <tr>
+<td><code>biz_command_ack</code></td>
+<td><code>code</code></td>
+<td><code>result = rejected</code> 时的错误码（符号名，<code>str</code>）；成功或 <code>unsupported_op</code> 时为空串</td>
+</tr>
+<tr>
 <td><code>delivery_response</code></td>
 <td><code>code</code></td>
 <td>拒绝诊断，可为 <code>SERIALIZATION_ERROR</code>；Server 转成终止原因时按 09 章映射</td>
@@ -185,6 +190,15 @@
   或 <code>chunk_size</code> 不是 <code>symbol_size</code> 的整数倍 / <code>S</code> 超出 <code>[1, 64]</code>
   （见 09 章「文件大小上限与块参数校验」）；Server <strong>必须</strong>以 <code>session_abort</code>
   （<code>reason</code> = <code>FILE_TOO_LARGE</code>）拒绝该请求，且<strong>不得</strong>创建会话</li>
+<li><code>PATH_INVALID</code>（L2）：文件夹路径 / 文件名非法（越界、<code>.</code> / <code>..</code>、空段、
+  控制字符、保留字符、过长，或移动根目录 / 移入自身；见 09 章「素材路径与文件夹」）</li>
+<li><code>PATH_CONFLICT</code>（L2）：同一归属方的 <code>(folder_path, file_name)</code> 已被<strong>不同内容</strong>
+  占用（上传或移动冲突；见 09 章「素材路径与文件夹」）</li>
+<li><code>DEVICE_PENDING</code>（L2）：设备已登记但等待管理员批准（准入模式 <code>approve</code> /
+  <code>allowlist</code>）；<strong>只</strong>用于 <code>login_ack</code>（<code>result = fail</code>）的失败原因，
+  <strong>不得</strong>作为会话终止原因</li>
+<li><code>DEVICE_BLOCKED</code>（L2）：设备已被管理员阻断；<strong>只</strong>用于 <code>login_ack</code>
+  （<code>result = fail</code>）的失败原因，<strong>不得</strong>作为会话终止原因</li>
 </ul>
 <h3>TIMEOUT</h3>
 <ul>
@@ -249,14 +263,20 @@
 <code>PROTO_VERSION_UNSUPPORTED</code>、<code>SECURITY_LEVEL_UNSUPPORTED</code>、
 <code>FILE_TOO_LARGE</code>、<code>TIMEOUT_NO_ACTIVITY</code>、<code>TRANSFER_STALLED</code>、<code>DATABASE_ERROR</code>、
 <code>STORAGE_FULL</code>、<code>FILESYSTEM_ERROR</code>、<code>SOURCE_READ_ERROR</code>、<code>PEER_DECLINED</code>、
-<code>PEER_UNREACHABLE</code>、<code>PEER_RELAY_UNAVAILABLE</code>。</p>
+<code>PEER_UNREACHABLE</code>、<code>PEER_RELAY_UNAVAILABLE</code>、<code>PATH_INVALID</code>、<code>PATH_CONFLICT</code>。</p>
 <p><strong>其余错误码一律为过程类</strong>，即：
 <code>UDP_UNAVAILABLE</code>、<code>TIMEOUT_PROBE</code>、<code>TCP_ERROR</code>、<code>BIND_FAILED</code>、
 <code>CONNECTION_FAILED</code>、<code>CONNECTION_CLOSED</code>、<code>NETWORK_ERROR</code>、
 <code>TIMEOUT_HEARTBEAT</code>、<code>CRC32_INVALID</code>、<code>AUTH_TAG_INVALID</code>、<code>INVALID_CHUNK</code>、
 <code>CHUNK_ALREADY_RECEIVED</code>、<code>INVALID_PACKET</code>、<code>SESSION_ID_MISMATCH</code>、
 <code>SERIALIZATION_ERROR</code>、<code>MAGIC_MISMATCH</code>、<code>HEADER_CRC_INVALID</code>、
-<code>FRAME_LEN_INVALID</code>、<code>CONTROL_ERROR</code>、<code>PEER_TOKEN_INVALID</code>、<code>UNKNOWN_ERROR</code>。</p>
+<code>FRAME_LEN_INVALID</code>、<code>CONTROL_ERROR</code>、<code>PEER_TOKEN_INVALID</code>、<code>UNKNOWN_ERROR</code>、
+<code>DEVICE_PENDING</code>、<code>DEVICE_BLOCKED</code>。</p>
+<blockquote>
+<p><code>DEVICE_PENDING</code> / <code>DEVICE_BLOCKED</code> 属<strong>登录失败</strong>专用：只出现在
+<code>login_ack.code</code>（<code>result = fail</code>），<strong>不得</strong>作为 <code>session_abort.reason</code>
+或完成消息 <code>code</code> 上线路。</p>
+</blockquote>
 <p><strong>约束（规范性）</strong>：</p>
 <ul>
 <li>过程类错误码<strong>不得</strong>作为 <code>session_abort.reason</code> 或完成消息 <code>code</code> 上线路；

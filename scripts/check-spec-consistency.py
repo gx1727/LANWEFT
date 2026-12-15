@@ -188,7 +188,9 @@ NON_ERROR_TOKENS = {
     # 素材类型枚举值（06 章「素材类型枚举」）：不是错误码，也不是会话状态
     "UNKNOWN", "IMAGE", "VIDEO", "AUDIO", "DOCUMENT", "ARCHIVE", "EXECUTABLE", "OTHER",
     # 能力位（06 章「能力位」）：不是错误码，也不是会话状态
-    "DATA_PLANE_TCP",
+    "DATA_PLANE_TCP", "ASSET_THUMBNAIL", "BIZ_COMMAND",
+    # 业务命令 TLV tag / 载荷结构名（06 章 biz_command）：不是错误码
+    "PATH", "TARGET_PATH", "ASSET_ID", "NEW_NAME", "RECURSIVE", "LISTING",
     # 其它系统常量
     "FRAME_HEADER_SIZE", "TRAILER_SIZE", "KDF", "TCP_NODELAY", "ENOSPC", "EROFS",
     "UDP_PROBE", "UDP_PROBE_ACK", "UDP_HELLO",

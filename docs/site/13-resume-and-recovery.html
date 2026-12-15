@@ -139,7 +139,10 @@
 <li>可随时中断</li>
 <li>保留已写入与位图</li>
 <li>中断不回滚已写入数据</li>
-<li><strong>控制连接断开时，其上承载的全部会话一并进入中断</strong>（见 09 章）</li>
+<li><strong>控制连接断开时，其上承载的未完成会话一并进入中断</strong>（见 09 章）；
+  <strong>已完成</strong>的会话<strong>不</strong>因此中断</li>
+<li>同一 <code>device_id</code> 的<strong>其他</strong>连接<strong>不</strong>受该次断开影响
+  （连接与设备的关系见 06 章）</li>
 <li><strong>帧失步</strong>导致的断连（见 06、07 章「帧同步与失步处理」）同样属于
   <strong>断线重连</strong>路径：失步的连接<strong>不得</strong>就地续解，
   恢复一律经 <code>login</code> / <code>login_ack</code> 的<strong>权威快照</strong>重建</li>
@@ -192,10 +195,16 @@
   当<strong>两端都重新在线</strong>后，Server <strong>必须</strong>向两端<strong>重发</strong> <code>peer_accept</code>
   （含最新端点、<code>transfer_token</code>、<code>security_level</code> / <code>security_suite</code>）；
   双方<strong>必须</strong>重新 peer PROBE 并按原安全等级重新派生 <code>traffic_key</code>，
-  位图/临时文件<strong>必须</strong>保留，续传起点仍是第一个缺失 symbol。
+  位图 / 临时文件<strong>必须</strong>保留，续传起点仍是第一个缺失 symbol。
   这与「显式 <code>session_pause</code> 经 <code>resume_session</code> / <code>resume_ack</code> 解除」是
   <strong>两条不同的恢复路径</strong>（见 10 章「暂停与恢复」）：对 <code>direction = peer</code> 的会话，
   由 Server 发布的 <code>session_pause</code> <strong>仅</strong>用于上述中断通知，不再叠加显式暂停语义。</li>
+<li><strong>重发的适用范围（规范性）</strong>：Server <strong>只</strong>对<strong>处于中断</strong>的 peer 会话重发
+  <code>peer_accept</code>；<strong>尚未</strong>完成握手（尚未收到 <code>peer_response</code>）的会话
+  <strong>不得</strong>提前重发 —— 那时的数据面端口尚未协商，重发的 <code>peer_accept</code>
+  会带着无效端点。</li>
+<li><strong>重发的投递对象（规范性）</strong>：重发的 <code>peer_accept</code> <strong>必须</strong>投给
+  <strong>会话绑定的</strong>那条连接（见 06 章「信令投递路由」）；peer 会话两端各收一份。</li>
 <li>每个设备的 <code>resume[]</code> <strong>必须</strong>只包含它在其中担任 sender 或 receiver 的 peer 会话；
   <code>login_ack.sessions[]</code> 的 <code>state</code>/参数按该设备视角返回；
   断开的另一端重连时按一次正常 <code>login</code> 恢复（peer 会话<strong>没有</strong> C↔C 的 login）。</li>

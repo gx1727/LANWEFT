@@ -732,6 +732,9 @@ RESYNC（仅诊断，不恢复协议状态机）
 <li>接收方<strong>必须</strong>忽略扩展区的全部内容，<strong>不得</strong>因扩展区非空而报错。</li>
 <li>扩展区是后续版本新增字段的落点：<strong>新增字段只能追加在扩展区</strong>，
   既有字段的偏移与大小<strong>不得</strong>变更。</li>
+<li>若某条消息把扩展区定义为<strong>可解析结构</strong>（如 <code>upload_start</code> 的 TLV 列表），
+  其解析规则以该消息的说明为准；其中<strong>未识别</strong>的 tag 或内容<strong>必须</strong>跳过，
+  不得因此报错。旧接收方不解析扩展区时仍按本条忽略全部内容。</li>
 <li>因此<strong>同一 <code>msg_type</code> 的定长区一旦发布即冻结</strong>。</li>
 <li><strong>内联重复记录例外（规范性）</strong>：对<strong>内联重复记录</strong>（如 <code>material_available</code> /
   <code>material_list_ack</code> 的 <code>entries[]</code>，各条背靠背、无独立长度前缀），
@@ -775,6 +778,10 @@ RESYNC（仅诊断，不恢复协议状态机）
 <tr>
 <td><code>str</code></td>
 <td><code>u16</code> 长度 + UTF-8 字节（<strong>不含</strong>结尾 NUL）；长度 <code>0</code> 表示<strong>无值</strong>（null）</td>
+</tr>
+<tr>
+<td><code>blob</code></td>
+<td><code>u32</code> 长度 + 原始字节；仅用于明确声明为二进制的字段（<strong>不得</strong>用 <code>str</code> 承载二进制）</td>
 </tr>
 <tr>
 <td><code>hash32</code></td>
@@ -997,8 +1004,37 @@ RESYNC（仅诊断，不恢复协议状态机）
   该连接上的一切会话<strong>必须</strong>属于该 <code>device_id</code>。</li>
 <li><code>device_id</code> <strong>必须</strong>与认证凭据绑定（见 21 章）；
   不一致<strong>必须</strong>以 <code>CLIENT_ID_INVALID</code> 拒绝。</li>
-<li><strong>在线状态由连接存续直接表达</strong>：连接存在即在线。
+<li><strong>在线状态由连接存续直接表达</strong>：该设备<strong>至少有一条</strong>连接存活即为在线。
   Server <strong>必须</strong>维护连接表，并据此回答「某设备是否在线」。</li>
+</ul>
+<h2>连接与设备的关系（规范性）</h2>
+<ul>
+<li>一条控制连接<strong>只</strong>绑定一个 <code>device_id</code>；反向<strong>不</strong>成立 ——
+  同一 <code>device_id</code> <strong>可以</strong>同时持有<strong>多条</strong>控制连接。</li>
+<li><strong>多连接是合法状态</strong>，典型形态：一条<strong>常驻连接</strong>（peer 监听 / 清单轮询）
+  与业务时另建的<strong>临时连接</strong>并存。
+  Server <strong>必须</strong>支持同一 <code>device_id</code> 的多条连接并存，<strong>不得</strong>因新连接的
+  建立而使旧连接失效，也<strong>不得</strong>因旧连接断开而使新连接失效。</li>
+<li>Server <strong>必须</strong>维护「<code>device_id</code> → 该设备当前<strong>全部存活</strong>连接」的映射，
+  并据此回答「某设备是否在线」与「把控制消息投给哪条连接」（见下）。</li>
+<li><strong>信令投递路由（规范性）</strong>：Server 向某设备投递控制消息时，
+  <strong>必须</strong>按下列规则选择连接：
+  1. <strong>有会话归属</strong>的消息（<code>peer_accept</code> / <code>peer_abort</code> / <code>session_pause</code> /
+     <code>peer_transport_switch</code>，以及 peer 会话的控制中继）
+     <strong>必须</strong>投给<strong>该会话绑定的</strong>那条连接；peer 会话在两端各绑定一条，
+     两端各收一份。
+  2. <strong>无会话归属</strong>的新请求（<code>peer_offer</code>）<strong>必须</strong>投给该设备<strong>全部存活</strong>连接 ——
+     接收方<strong>可以</strong>在任何一条上应答；只投其中一条会让另一条上的接收方
+     永远看不到请求。
+  3. <strong>数据面端点</strong>（对端地址、UDP 端口）<strong>必须</strong>取自<strong>会话绑定连接</strong>的来源地址，
+     <strong>不得</strong>取自「该设备当前连接」的地址 —— 同一设备的多条连接可能来自
+     不同接口，地址不对则数据面必然连不通。</li>
+<li><strong>客户端的连接用法（规范性）</strong>：短事务（清单查询、业务命令、可见性变更）
+  <strong>应当</strong>放在<strong>常驻连接</strong>上；长事务（上传、下载、peer 传输）<strong>可以</strong>另建连接。
+  无论用哪种，Server 的投递路由<strong>必须</strong>按上述规则执行 ——
+  客户端<strong>不得</strong>依赖「只有一条连接」这一前提。</li>
+<li><strong>连接断开的影响范围（规范性）</strong>：断开一条连接<strong>只</strong>影响<strong>该连接承载</strong>的会话
+  （见 09 章、13 章）；同一设备的<strong>其他</strong>连接<strong>不</strong>受影响。</li>
 </ul>
 <h2>会话与连接的关系（规范性）</h2>
 <ul>
@@ -1286,6 +1322,30 @@ RESYNC（仅诊断，不恢复协议状态机）
 <td>可见性变更回执</td>
 </tr>
 <tr>
+<td><code>0x30</code></td>
+<td>asset_thumbnail</td>
+<td>Client→Server</td>
+<td>查询一张素材缩略图</td>
+</tr>
+<tr>
+<td><code>0x31</code></td>
+<td>asset_thumbnail_ack</td>
+<td>Server→Client</td>
+<td>缩略图查询应答</td>
+</tr>
+<tr>
+<td><code>0x32</code></td>
+<td>biz_command</td>
+<td>Client→Server</td>
+<td>L2 通用业务命令（文件夹 / 移动等）</td>
+</tr>
+<tr>
+<td><code>0x33</code></td>
+<td>biz_command_ack</td>
+<td>Server→Client</td>
+<td>业务命令应答</td>
+</tr>
+<tr>
 <td><code>0x00</code>、<code>0x28</code>–<code>0x2F</code></td>
 <td>—</td>
 <td>—</td>
@@ -1309,6 +1369,8 @@ RESYNC（仅诊断，不恢复协议状态机）
 （见 09 章「素材可见性与共享清单」）。</p>
 <p><strong>可见性变更消息的发布方（规范性）</strong>：<code>asset_set_visibility</code> 恒由 <strong>Client</strong> 发布，
 <code>asset_set_visibility_complete</code> 恒由 <strong>Server</strong> 发布（见 09 章「变更可见性」）。</p>
+<p><strong>业务命令消息的发布方（规范性）</strong>：<code>biz_command</code> 恒由 <strong>Client</strong> 发布，
+<code>biz_command_ack</code> 恒由 <strong>Server</strong> 发布（见 09 章「素材路径与文件夹」）。</p>
 <p><strong>摘要对帐消息的发布方（规范性）</strong>：<code>reconcile_request</code> 恒由<strong>接收方</strong>发布，
 <code>reconcile_response</code> 恒由<strong>发送方</strong>发布。
 上传方向为 Server → Client；下载方向为 Client → Server（见 12 章）。</p>
@@ -1357,7 +1419,7 @@ RESYNC（仅诊断，不恢复协议状态机）
 <td><code>0x03</code></td>
 <td><code>upload_start</code></td>
 <td>L1+L2</td>
-<td>传输参数（<code>size</code> / <code>file_hash</code>）与业务声明（<code>file_name</code> / <code>mtime</code> / 共享标志 / 可见性）同体</td>
+<td>传输参数（<code>size</code> / <code>file_hash</code>）与业务声明（<code>file_name</code> / <code>mtime</code> / 共享标志 / 可见性；扩展区可带 <code>folder_path</code>）同体</td>
 </tr>
 <tr>
 <td><code>0x04</code></td>
@@ -1575,6 +1637,30 @@ RESYNC（仅诊断，不恢复协议状态机）
 <td>L2</td>
 <td>同上</td>
 </tr>
+<tr>
+<td><code>0x30</code></td>
+<td><code>asset_thumbnail</code></td>
+<td>L2</td>
+<td>素材缩略图属业务派生数据</td>
+</tr>
+<tr>
+<td><code>0x31</code></td>
+<td><code>asset_thumbnail_ack</code></td>
+<td>L2</td>
+<td>同上</td>
+</tr>
+<tr>
+<td><code>0x32</code></td>
+<td><code>biz_command</code></td>
+<td>L2</td>
+<td>通用业务命令信封（文件夹 / 移动等）；不得进入 L1 状态机</td>
+</tr>
+<tr>
+<td><code>0x33</code></td>
+<td><code>biz_command_ack</code></td>
+<td>L2</td>
+<td>同上</td>
+</tr>
 </tbody>
 </table></div>
 <h2>消息体布局</h2>
@@ -1771,6 +1857,16 @@ Client <strong>必须</strong>在发送可选消息<strong>之前</strong>据此
 <td><code>0x0002</code></td>
 <td>本 Server 的<strong>数据层是 TCP</strong>（见 07 章「数据层模式」）—— 会话的数据面全程走 TCP 数据面连接</td>
 </tr>
+<tr>
+<td>bit2</td>
+<td><code>0x0004</code></td>
+<td>支持 <code>asset_thumbnail</code>（<code>0x30</code>）与 <code>asset_thumbnail_ack</code>（<code>0x31</code>）</td>
+</tr>
+<tr>
+<td>bit3</td>
+<td><code>0x0008</code></td>
+<td>支持 <code>biz_command</code>（<code>0x32</code>）与 <code>biz_command_ack</code>（<code>0x33</code>）（L2 业务命令 / 文件夹）</td>
+</tr>
 </tbody>
 </table></div>
 <blockquote>
@@ -1853,7 +1949,8 @@ Client <strong>必须</strong>在发送可选消息<strong>之前</strong>据此
 <p><strong>变长区（顺序固定）</strong></p>
 <ol>
 <li><code>code</code>：<code>str</code>。失败时的机器可判定错误码（取值见 19 章，如 <code>LOGIN_FAILED</code> /
-   <code>PROTO_VERSION_UNSUPPORTED</code> / <code>CLIENT_ID_INVALID</code>）；成功时<strong>必须</strong>为空串。</li>
+   <code>PROTO_VERSION_UNSUPPORTED</code> / <code>CLIENT_ID_INVALID</code> / <code>DEVICE_PENDING</code> /
+   <code>DEVICE_BLOCKED</code>）；成功时<strong>必须</strong>为空串。</li>
 <li><code>link_token</code>：<code>token16</code>。<strong>本次控制连接</strong>的数据面 PROBE 秘密；成功时<strong>必须</strong>非零，失败时全 0。
    见 07、20 章。</li>
 <li><code>sessions[]</code>：<code>sessions_count</code> 条快照记录，每条 = <strong>42 字节定长</strong> + <code>code_len</code> 字节内联字符串。</li>
@@ -2060,6 +2157,31 @@ Client <strong>必须</strong>在发送可选消息<strong>之前</strong>据此
 （见「可见性枚举」）；<code>flags.bit2 = 0</code> 时接收方<strong>必须</strong>由 <code>flags.bit1</code> 派生
 （<code>1</code> → <code>SHARED</code>，<code>0</code> → <code>PRIVATE</code>）。可见性在上传时确定，但归属方事后<strong>可以</strong>
 通过 <code>asset_set_visibility</code>（<code>0x26</code>）变更（见 09 章「变更可见性」）。</p>
+<p><strong>扩展区（L2，规范性）</strong>：<code>file_name</code> 之后为扩展区，编码为 TLV 列表
+（<code>tag u16 | len u16 | bytes</code>，小端）。当前定义：</p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>tag</th>
+<th>名称</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>1</code></td>
+<td><code>folder_path</code></td>
+<td>UTF-8 文件夹路径（不含文件名；根为空串，可不写该 tag）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>旧接收方不解析扩展区，按「扩展区」规则忽略其余字节 —— 旧端上传的素材<strong>必须</strong>
+  落在根目录，且<strong>不得</strong>因缺少该字段而失败。</li>
+<li>新接收方<strong>必须</strong>跳过未知 tag；TLV 头不足 4 字节或声明长度越界时以
+  <code>SERIALIZATION_ERROR</code> 拒绝，<strong>不得</strong>猜测路径。</li>
+<li>路径合法性规则见 09 章「素材路径与文件夹」。</li>
+</ul>
 <h3>upload_accept（<code>0x04</code>）</h3>
 <p><strong>定长区（32 字节）</strong></p>
 <div class="card"><table>
@@ -4083,6 +4205,339 @@ Client 可用 <code>file_hash</code> 单独定位，也可用 <code>asset_id</co
   <code>flags.bit3 = 1</code> 与生效后的 <code>visibility</code>，使 Client 无需再查询清单即可更新该行。</li>
 <li>失败时 <code>updated = false</code>，<code>code</code> 给出机器可判定原因（<code>ACL_DENY</code> /
   <code>FILE_NOT_FOUND</code> / <code>VISIBILITY_UNSUPPORTED</code>），语义与 <code>asset_recall_complete</code> 一致。</li>
+</ul>
+<h3>asset_thumbnail（<code>0x30</code>）</h3>
+<p><strong>定长区（4 字节）</strong></p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>偏移</th>
+<th>大小</th>
+<th>字段</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>2</td>
+<td>max_px</td>
+<td>u16</td>
+<td>期望缩略图长边像素；<code>0</code> 表示采用规范默认值 <strong>256</strong>；Server <strong>必须</strong>夹到 <code>[32, 512]</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>2</td>
+<td>reserved</td>
+<td>—</td>
+<td>保留</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>变长区（顺序固定）</strong></p>
+<ol>
+<li><code>file_hash</code>：<code>hash32</code>。目标素材的 Blake3 摘要；缩略图按内容寻址，同内容只需一张。</li>
+</ol>
+<ul>
+<li><strong>发布方恒为 Client</strong>。</li>
+<li><strong>只读查询</strong>：本消息<strong>不创建</strong>任何传输会话，也不改变素材记录、<code>seq</code> 或可见性。</li>
+<li><strong>按内容实测类型放行（规范性）</strong>：Server <strong>不得</strong>按文件名后缀判断能否生成缩略图；
+  只有实测类型为 <code>image</code> 的素材才生成。未探测出类型的素材视为不可生成。</li>
+<li><strong>幂等（规范性）</strong>：同一 <code>file_hash</code> 与 <code>max_px</code> 的重复请求<strong>不得</strong>产生额外副作用；
+  Server <strong>可以</strong>复用已生成的缩略图。</li>
+<li><strong>能力协商（规范性）</strong>：Client <strong>不得</strong>在未确认 Server 支持本消息前发送 <code>0x30</code>；
+  不支持该消息的 Server 会按「未识别消息必须忽略」丢弃该帧且<strong>不回执</strong>，
+  Client 将<strong>无限等待</strong>应答。Client <strong>必须</strong>先检查 <code>login_ack.capabilities</code>
+  的 bit2（见「能力位」）；未置位时<strong>不得</strong>发送，并<strong>应当</strong>向 UI 表达「服务端不支持」。</li>
+</ul>
+<h3>asset_thumbnail_ack（<code>0x31</code>）</h3>
+<p><strong>定长区（4 字节）</strong></p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>偏移</th>
+<th>大小</th>
+<th>字段</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>1</td>
+<td>flags</td>
+<td>u8</td>
+<td>bit0 = <code>code</code> 有效，bit1 = <code>detail</code> 有效，bit2 = <code>thumbnail</code> 有效；bit3-7 保留</td>
+</tr>
+<tr>
+<td>1</td>
+<td>1</td>
+<td>available</td>
+<td>bool</td>
+<td>是否带可显示的缩略图</td>
+</tr>
+<tr>
+<td>2</td>
+<td>1</td>
+<td>media_kind</td>
+<td>enum8</td>
+<td>服务端实测素材类型（见「素材类型枚举」）；未找到时为 <code>unknown</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td>1</td>
+<td>reserved</td>
+<td>u8</td>
+<td>保留</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>变长区（顺序固定）</strong></p>
+<ol>
+<li><code>file_hash</code>：<code>hash32</code>。<strong>必须</strong>原样回显请求值。</li>
+<li><code>thumbnail</code>：<code>blob</code>，<strong>仅当</strong> <code>flags.bit2 = 1</code> 时存在；JPEG 字节，长度 <strong>必须</strong> ≤ <strong>256 KiB</strong>。</li>
+<li><code>code</code>：<code>str</code>，<strong>仅当</strong> <code>flags.bit0 = 1</code> 时存在；只允许终止类错误码（见 19 章）。</li>
+<li><code>detail</code>：<code>str</code>，<strong>仅当</strong> <code>flags.bit1 = 1</code> 时存在；可读补充说明，仅用于日志与 UI。</li>
+</ol>
+<ul>
+<li><strong>发布方恒为 Server</strong>；<code>file_hash</code> <strong>必须</strong>回显请求值，Client 据此归属应答。</li>
+<li><strong><code>available = true</code></strong> 时 <strong>必须</strong>置 <code>flags.bit2 = 1</code> 并携带 JPEG；<code>media_kind</code>
+  <strong>必须</strong>为 <code>image</code>。<code>available = false</code> 时 <strong>不得</strong>携带 <code>thumbnail</code>。</li>
+<li><strong>不可见与不存在（规范性）</strong>：素材不存在、或对发起设备不可见时，Server <strong>必须</strong>
+  回 <code>available = false</code>、<code>media_kind = unknown</code>、<code>code = FILE_NOT_FOUND</code> ——
+  <strong>不得</strong>区分「不存在」与「无权」以免泄露存在性。</li>
+<li><strong>可见但非图片</strong>：回 <code>available = false</code>，<code>media_kind</code> 回填实测类型，无 <code>code</code>。</li>
+<li><strong>图片但生成失败</strong>：回 <code>available = false</code>、<code>media_kind = image</code>，<strong>可以</strong>带 <code>detail</code>；
+  <strong>不得</strong>新造错误码，也<strong>不得</strong>因此关闭控制连接。</li>
+<li><strong>长度上限</strong>：<code>thumbnail</code> 超过 256 KiB 视为生成失败。</li>
+</ul>
+<h3>biz_command（<code>0x32</code>）</h3>
+<p><strong>定长区（8 字节）</strong></p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>偏移</th>
+<th>大小</th>
+<th>字段</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>4</td>
+<td>request_id</td>
+<td>u32</td>
+<td>请求标识；<code>biz_command_ack</code> <strong>必须</strong>原样回显</td>
+</tr>
+<tr>
+<td>4</td>
+<td>2</td>
+<td>op</td>
+<td>u16</td>
+<td>操作码（见下表）</td>
+</tr>
+<tr>
+<td>6</td>
+<td>1</td>
+<td>flags</td>
+<td>u8</td>
+<td>保留，须置 0</td>
+</tr>
+<tr>
+<td>7</td>
+<td>1</td>
+<td>reserved</td>
+<td>u8</td>
+<td>保留</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>变长区（顺序固定）</strong></p>
+<ol>
+<li><code>payload</code>：<code>blob</code>。TLV 列表（<code>tag u16 | len u16 | bytes</code>，小端）。</li>
+</ol>
+<p><strong>操作码 <code>op</code></strong></p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>值</th>
+<th>名称</th>
+<th>语义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code></td>
+<td>—</td>
+<td>保留</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td><code>folder_list</code></td>
+<td>列出一个文件夹（对某设备可见）</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td><code>folder_create</code></td>
+<td>新建文件夹（逐级创建缺失的父目录）</td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td><code>folder_delete</code></td>
+<td>删除<strong>空</strong>文件夹</td>
+</tr>
+<tr>
+<td><code>4</code></td>
+<td><code>asset_move</code></td>
+<td>移动 / 重命名一个素材</td>
+</tr>
+<tr>
+<td><code>5</code></td>
+<td><code>folder_move</code></td>
+<td>移动 / 重命名一个文件夹（连同子树）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>未列出的 <code>op</code> <strong>必须</strong>原样保留为未知操作码，由 Server 回 <code>unsupported_op</code>，
+  <strong>不得</strong>当成某个已知操作执行。</li>
+<li><strong>能力协商（规范性）</strong>：Client <strong>不得</strong>在未确认 Server 支持前发送本消息；
+  Client <strong>必须</strong>先检查 <code>login_ack.capabilities</code> 的 bit3（<code>BIZ_COMMAND</code>，见「能力位」）。
+  不支持该消息的 Server 会按「未识别消息必须忽略」丢弃该帧且不回执，
+  Client 将<strong>无限等待</strong>。</li>
+<li><strong>不关闭连接（规范性）</strong>：Server 处理任何业务命令都<strong>只</strong>回
+  <code>biz_command_ack</code>，应答失败<strong>不得</strong>关闭控制连接。</li>
+</ul>
+<p><strong>载荷 TLV 的 tag</strong></p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>tag</th>
+<th>名称</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>1</code></td>
+<td><code>PATH</code></td>
+<td>文件夹路径（UTF-8；根为空串）</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td><code>TARGET_PATH</code></td>
+<td>目标文件夹路径（移动用）</td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td><code>ASSET_ID</code></td>
+<td>素材 ID（移动用）</td>
+</tr>
+<tr>
+<td><code>4</code></td>
+<td><code>NEW_NAME</code></td>
+<td>新文件名（可选；移动 / 重命名用）</td>
+</tr>
+<tr>
+<td><code>5</code></td>
+<td><code>RECURSIVE</code></td>
+<td>是否递归（1 字节 <code>0</code>/<code>1</code>；<strong>协议侧不开放</strong>，当前 <code>folder_delete</code> 恒为仅空目录）</td>
+</tr>
+<tr>
+<td><code>6</code></td>
+<td><code>LISTING</code></td>
+<td>列目录结果（仅应答使用；编码见下）</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>每个字段一个 tag；<strong>未知 tag 必须跳过</strong>；TLV 截断或长度越界时以
+  <code>SERIALIZATION_ERROR</code> 拒绝并回 <code>result = rejected</code>。</li>
+<li>请求字段按 <code>op</code> 取值：</li>
+<li><code>folder_list</code> / <code>folder_create</code> / <code>folder_delete</code>：<code>PATH</code>（缺省视为根）。</li>
+<li><code>asset_move</code>：<code>ASSET_ID</code> 必填，<code>TARGET_PATH</code>（缺省视为根），<code>NEW_NAME</code> 可选。</li>
+<li><code>folder_move</code>：<code>PATH</code> 为源路径，<code>TARGET_PATH</code> 为目标路径（二者均非根）。</li>
+<li><code>folder_list</code> 的成功应答在 <code>payload</code> 中放一条 tag <code>6</code>（<code>LISTING</code>），其值编码为
+  <code>biz_listing</code>（见下）。成功应答的 <code>payload</code> 对其它 <code>op</code> 可以为空。</li>
+<li><strong>语义（规范性）</strong>：</li>
+<li>文件夹路径规则、冲突与可见性见 09 章「素材路径与文件夹」。</li>
+<li><code>folder_list</code> 只返回<strong>对发起设备可见</strong>的素材（可见性规则不变）。</li>
+<li><code>folder_create</code> 逐级创建缺失的父目录；根路径非法（<code>PATH_INVALID</code>）。</li>
+<li><code>folder_delete</code> 仅允许空文件夹；非空时拒绝；根路径非法（<code>PATH_INVALID</code>）。</li>
+<li><code>asset_move</code> 只有<strong>归属方</strong>可以移动自己的素材，越权回 <code>ACL_DENY</code>；
+    不存在回 <code>FILE_NOT_FOUND</code>；目标位置已被不同内容占用回 <code>PATH_CONFLICT</code>；
+    非法路径 / 非法文件名回 <code>PATH_INVALID</code>。目标文件夹不存在时<strong>必须</strong>自动建立。
+    <strong>移动不改变物理对象</strong>（内容寻址，见 09 章）。</li>
+<li><code>folder_move</code> 不得移动根、不得移入自身或自身子路径（<code>PATH_INVALID</code>）；
+    子树随文件夹一起移动；物理对象不变。</li>
+<li><code>folder_list</code> <strong>不得</strong>创建传输会话，也不改变素材记录、<code>seq</code> 或可见性。</li>
+</ul>
+<p><strong><code>biz_listing</code> 编码（<code>LISTING</code> 的值）</strong></p>
+<p>字段依次为（全部小端）：</p>
+<ol>
+<li><code>path</code>：<code>str</code> —— 当前路径（根为空串）。</li>
+<li><code>folders_count</code>：<code>u32</code>。</li>
+<li>重复 <code>folders_count</code> 次：<code>path</code>（<code>str</code>）、<code>asset_count</code>（<code>u64</code>）、<code>size</code>（<code>u64</code>）。</li>
+<li><code>assets_count</code>：<code>u32</code>。</li>
+<li>重复 <code>assets_count</code> 次：
+   <code>asset_id</code>（<code>str</code>）、<code>file_name</code>（<code>str</code>）、<code>folder_path</code>（<code>str</code>）、
+   <code>seq</code>（<code>u64</code>）、<code>size</code>（<code>u64</code>）、<code>mtime</code>（<code>u64</code>）、<code>file_hash</code>（<code>hash32</code>）、
+   <code>media_kind</code>（<code>u8</code>，见「素材类型枚举」）、<code>visibility</code>（<code>u8</code>，见「可见性枚举」）、
+   <code>owner_device_id</code>（<code>str</code>；空串 = 归 Server）。</li>
+</ol>
+<h3>biz_command_ack（<code>0x33</code>）</h3>
+<p><strong>定长区（8 字节）</strong></p>
+<div class="card"><table>
+<thead>
+<tr>
+<th>偏移</th>
+<th>大小</th>
+<th>字段</th>
+<th>类型</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>4</td>
+<td>request_id</td>
+<td>u32</td>
+<td><strong>必须</strong>原样回显请求值</td>
+</tr>
+<tr>
+<td>4</td>
+<td>1</td>
+<td>result</td>
+<td>enum8</td>
+<td><code>0</code> = success，<code>1</code> = rejected，<code>2</code> = unsupported_op</td>
+</tr>
+<tr>
+<td>5</td>
+<td>3</td>
+<td>reserved</td>
+<td>—</td>
+<td>保留</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>变长区（顺序固定）</strong></p>
+<ol>
+<li><code>code</code>：<code>str</code>。<code>result = rejected</code> 时<strong>必须</strong>给出错误码（取值见 19 章，
+   如 <code>PATH_INVALID</code> / <code>PATH_CONFLICT</code> / <code>ACL_DENY</code> / <code>FILE_NOT_FOUND</code> /
+   <code>SERIALIZATION_ERROR</code>）；成功或 <code>unsupported_op</code> 时为空串。</li>
+<li><code>payload</code>：<code>blob</code>。成功时的业务数据（如 <code>LISTING</code>）；失败时可为空。</li>
+</ol>
+<ul>
+<li><strong>发布方恒为 Server</strong>。</li>
+<li>未知 <code>result</code> 取值按 <code>rejected</code> 处理（fail closed）。</li>
+<li><code>result = unsupported_op</code> 时 <code>code</code> 为空串、<code>payload</code> 为空。</li>
+<li><strong><code>material_entry</code> 不因文件夹而改变</strong>：文件夹不进入共享清单条目
+  （见「素材条目记录」）；旧端按 <code>file_name</code> 平铺展示，<strong>不得</strong>因缺少路径字段而失败。</li>
 </ul>
 <h3>reconcile_request（<code>0x14</code>）</h3>
 <p><strong>定长区（16 字节）</strong></p>

@@ -285,6 +285,9 @@ RESYNC（仅诊断，不恢复协议状态机）
 - 接收方**必须**忽略扩展区的全部内容，**不得**因扩展区非空而报错。
 - 扩展区是后续版本新增字段的落点：**新增字段只能追加在扩展区**，
   既有字段的偏移与大小**不得**变更。
+- 若某条消息把扩展区定义为**可解析结构**（如 `upload_start` 的 TLV 列表），
+  其解析规则以该消息的说明为准；其中**未识别**的 tag 或内容**必须**跳过，
+  不得因此报错。旧接收方不解析扩展区时仍按本条忽略全部内容。
 - 因此**同一 `msg_type` 的定长区一旦发布即冻结**。
 - **内联重复记录例外（规范性）**：对**内联重复记录**（如 `material_available` /
   `material_list_ack` 的 `entries[]`，各条背靠背、无独立长度前缀），
@@ -316,6 +319,7 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 | `bool` | `u8`，`0` = 假，`1` = 真；其他取值视为非法 |
 | `enum8` | `u8`，取值见「枚举」 |
 | `str` | `u16` 长度 + UTF-8 字节（**不含**结尾 NUL）；长度 `0` 表示**无值**（null） |
+| `blob` | `u32` 长度 + 原始字节；仅用于明确声明为二进制的字段（**不得**用 `str` 承载二进制） |
 | `hash32` | **32 字节原始 Blake3 摘要**（非十六进制串） |
 | `token16` | 16 字节原始令牌（不透明；见 09、20 章） |
 | `chunk_list` | `u32` 条数 + 条数 × `u32` `chunk_id`（**必须**升序） |
@@ -422,8 +426,37 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
   该连接上的一切会话**必须**属于该 `device_id`。
 - `device_id` **必须**与认证凭据绑定（见 21 章）；
   不一致**必须**以 `CLIENT_ID_INVALID` 拒绝。
-- **在线状态由连接存续直接表达**：连接存在即在线。
+- **在线状态由连接存续直接表达**：该设备**至少有一条**连接存活即为在线。
   Server **必须**维护连接表，并据此回答「某设备是否在线」。
+
+## 连接与设备的关系（规范性）
+
+- 一条控制连接**只**绑定一个 `device_id`；反向**不**成立 ——
+  同一 `device_id` **可以**同时持有**多条**控制连接。
+- **多连接是合法状态**，典型形态：一条**常驻连接**（peer 监听 / 清单轮询）
+  与业务时另建的**临时连接**并存。
+  Server **必须**支持同一 `device_id` 的多条连接并存，**不得**因新连接的
+  建立而使旧连接失效，也**不得**因旧连接断开而使新连接失效。
+- Server **必须**维护「`device_id` → 该设备当前**全部存活**连接」的映射，
+  并据此回答「某设备是否在线」与「把控制消息投给哪条连接」（见下）。
+- **信令投递路由（规范性）**：Server 向某设备投递控制消息时，
+  **必须**按下列规则选择连接：
+  1. **有会话归属**的消息（`peer_accept` / `peer_abort` / `session_pause` /
+     `peer_transport_switch`，以及 peer 会话的控制中继）
+     **必须**投给**该会话绑定的**那条连接；peer 会话在两端各绑定一条，
+     两端各收一份。
+  2. **无会话归属**的新请求（`peer_offer`）**必须**投给该设备**全部存活**连接 ——
+     接收方**可以**在任何一条上应答；只投其中一条会让另一条上的接收方
+     永远看不到请求。
+  3. **数据面端点**（对端地址、UDP 端口）**必须**取自**会话绑定连接**的来源地址，
+     **不得**取自「该设备当前连接」的地址 —— 同一设备的多条连接可能来自
+     不同接口，地址不对则数据面必然连不通。
+- **客户端的连接用法（规范性）**：短事务（清单查询、业务命令、可见性变更）
+  **应当**放在**常驻连接**上；长事务（上传、下载、peer 传输）**可以**另建连接。
+  无论用哪种，Server 的投递路由**必须**按上述规则执行 ——
+  客户端**不得**依赖「只有一条连接」这一前提。
+- **连接断开的影响范围（规范性）**：断开一条连接**只**影响**该连接承载**的会话
+  （见 09 章、13 章）；同一设备的**其他**连接**不**受影响。
 
 ## 会话与连接的关系（规范性）
 
@@ -492,6 +525,10 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 | `0x25` | device_list_ack | Server→Client | 设备清单查询应答 |
 | `0x26` | asset_set_visibility | Client→Server | 变更自己上传的素材的可见性 |
 | `0x27` | asset_set_visibility_complete | Server→Client | 可见性变更回执 |
+| `0x30` | asset_thumbnail | Client→Server | 查询一张素材缩略图 |
+| `0x31` | asset_thumbnail_ack | Server→Client | 缩略图查询应答 |
+| `0x32` | biz_command | Client→Server | L2 通用业务命令（文件夹 / 移动等） |
+| `0x33` | biz_command_ack | Server→Client | 业务命令应答 |
 | `0x00`、`0x28`–`0x2F` | — | — | **保留**，接收方必须按「未识别消息必须忽略」处理（`0x30`–`0x7F` 与 `0x80`–`0xFF` 的号段划分见 27 章「扩展点」） |
 
 > **方向标注约定**：标记为「双向」的消息，其**发布方由会话方向决定**：
@@ -513,6 +550,9 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 >
 > **可见性变更消息的发布方（规范性）**：`asset_set_visibility` 恒由 **Client** 发布，
 > `asset_set_visibility_complete` 恒由 **Server** 发布（见 09 章「变更可见性」）。
+>
+> **业务命令消息的发布方（规范性）**：`biz_command` 恒由 **Client** 发布，
+> `biz_command_ack` 恒由 **Server** 发布（见 09 章「素材路径与文件夹」）。
 >
 > **摘要对帐消息的发布方（规范性）**：`reconcile_request` 恒由**接收方**发布，
 > `reconcile_response` 恒由**发送方**发布。
@@ -544,7 +584,7 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 |------|------|---|----------|
 | `0x01` | `login` | L1 | 认证与连接建立属控制通道；`capabilities` 位图承载 L2 特性声明，但消息本身属 L1 |
 | `0x02` | `login_ack` | L1 | 同上 |
-| `0x03` | `upload_start` | L1+L2 | 传输参数（`size` / `file_hash`）与业务声明（`file_name` / `mtime` / 共享标志 / 可见性）同体 |
+| `0x03` | `upload_start` | L1+L2 | 传输参数（`size` / `file_hash`）与业务声明（`file_name` / `mtime` / 共享标志 / 可见性；扩展区可带 `folder_path`）同体 |
 | `0x04` | `upload_accept` | L1+L2 | 传输参数（`window` / `chunk_size` / 端口 / 安全等级）与业务产物（`file_exists` / `asset_id`）同体 |
 | `0x05` | `download_start` | L1 | 只带内容寻址（`file_hash`）与尺寸，无任何业务标识 |
 | `0x06` | `download_accept` | L1 | 全为会话参数 |
@@ -581,6 +621,10 @@ body := 定长区（长度与偏移见各消息表） ‖ 变长区（按各消�
 | `0x25` | `device_list_ack` | L2 | 同上 |
 | `0x26` | `asset_set_visibility` | L2 | 可见性变更属业务策略 |
 | `0x27` | `asset_set_visibility_complete` | L2 | 同上 |
+| `0x30` | `asset_thumbnail` | L2 | 素材缩略图属业务派生数据 |
+| `0x31` | `asset_thumbnail_ack` | L2 | 同上 |
+| `0x32` | `biz_command` | L2 | 通用业务命令信封（文件夹 / 移动等）；不得进入 L1 状态机 |
+| `0x33` | `biz_command_ack` | L2 | 同上 |
 
 ## 消息体布局
 
@@ -661,6 +705,8 @@ Client **必须**在发送可选消息**之前**据此判断，**不得**向不�
 |----|------|------|
 | bit0 | `0x0001` | 支持 `asset_set_visibility`（`0x26`）与 `asset_set_visibility_complete`（`0x27`） |
 | bit1 | `0x0002` | 本 Server 的**数据层是 TCP**（见 07 章「数据层模式」）—— 会话的数据面全程走 TCP 数据面连接 |
+| bit2 | `0x0004` | 支持 `asset_thumbnail`（`0x30`）与 `asset_thumbnail_ack`（`0x31`） |
+| bit3 | `0x0008` | 支持 `biz_command`（`0x32`）与 `biz_command_ack`（`0x33`）（L2 业务命令 / 文件夹） |
 
 > **为何不用版本号承载能力（说明）**：本规范的版本号策略是「**纯加法**变更不动版本号，
 > 电线格式不兼容才升 minor」（见 08 章「版本比较规则」）。可见性变更与能力位都是
@@ -685,7 +731,8 @@ Client **必须**在发送可选消息**之前**据此判断，**不得**向不�
 **变长区（顺序固定）**
 
 1. `code`：`str`。失败时的机器可判定错误码（取值见 19 章，如 `LOGIN_FAILED` /
-   `PROTO_VERSION_UNSUPPORTED` / `CLIENT_ID_INVALID`）；成功时**必须**为空串。
+   `PROTO_VERSION_UNSUPPORTED` / `CLIENT_ID_INVALID` / `DEVICE_PENDING` /
+   `DEVICE_BLOCKED`）；成功时**必须**为空串。
 2. `link_token`：`token16`。**本次控制连接**的数据面 PROBE 秘密；成功时**必须**非零，失败时全 0。
    见 07、20 章。
 3. `sessions[]`：`sessions_count` 条快照记录，每条 = **42 字节定长** + `code_len` 字节内联字符串。
@@ -755,6 +802,19 @@ Client **必须**在发送可选消息**之前**据此判断，**不得**向不�
 （见「可见性枚举」）；`flags.bit2 = 0` 时接收方**必须**由 `flags.bit1` 派生
 （`1` → `SHARED`，`0` → `PRIVATE`）。可见性在上传时确定，但归属方事后**可以**
 通过 `asset_set_visibility`（`0x26`）变更（见 09 章「变更可见性」）。
+
+**扩展区（L2，规范性）**：`file_name` 之后为扩展区，编码为 TLV 列表
+（`tag u16 | len u16 | bytes`，小端）。当前定义：
+
+| tag | 名称 | 内容 |
+|-----|------|------|
+| `1` | `folder_path` | UTF-8 文件夹路径（不含文件名；根为空串，可不写该 tag） |
+
+- 旧接收方不解析扩展区，按「扩展区」规则忽略其余字节 —— 旧端上传的素材**必须**
+  落在根目录，且**不得**因缺少该字段而失败。
+- 新接收方**必须**跳过未知 tag；TLV 头不足 4 字节或声明长度越界时以
+  `SERIALIZATION_ERROR` 拒绝，**不得**猜测路径。
+- 路径合法性规则见 09 章「素材路径与文件夹」。
 
 ### upload_accept（`0x04`）
 
@@ -1570,6 +1630,163 @@ Client 可用 `file_hash` 单独定位，也可用 `asset_id` 精确定位到某
   `flags.bit3 = 1` 与生效后的 `visibility`，使 Client 无需再查询清单即可更新该行。
 - 失败时 `updated = false`，`code` 给出机器可判定原因（`ACL_DENY` /
   `FILE_NOT_FOUND` / `VISIBILITY_UNSUPPORTED`），语义与 `asset_recall_complete` 一致。
+
+### asset_thumbnail（`0x30`）
+
+**定长区（4 字节）**
+
+| 偏移 | 大小 | 字段 | 类型 | 说明 |
+|------|------|------|------|------|
+| 0 | 2 | max_px | u16 | 期望缩略图长边像素；`0` 表示采用规范默认值 **256**；Server **必须**夹到 `[32, 512]` |
+| 2 | 2 | reserved | — | 保留 |
+
+**变长区（顺序固定）**
+
+1. `file_hash`：`hash32`。目标素材的 Blake3 摘要；缩略图按内容寻址，同内容只需一张。
+
+- **发布方恒为 Client**。
+- **只读查询**：本消息**不创建**任何传输会话，也不改变素材记录、`seq` 或可见性。
+- **按内容实测类型放行（规范性）**：Server **不得**按文件名后缀判断能否生成缩略图；
+  只有实测类型为 `image` 的素材才生成。未探测出类型的素材视为不可生成。
+- **幂等（规范性）**：同一 `file_hash` 与 `max_px` 的重复请求**不得**产生额外副作用；
+  Server **可以**复用已生成的缩略图。
+- **能力协商（规范性）**：Client **不得**在未确认 Server 支持本消息前发送 `0x30`；
+  不支持该消息的 Server 会按「未识别消息必须忽略」丢弃该帧且**不回执**，
+  Client 将**无限等待**应答。Client **必须**先检查 `login_ack.capabilities`
+  的 bit2（见「能力位」）；未置位时**不得**发送，并**应当**向 UI 表达「服务端不支持」。
+
+### asset_thumbnail_ack（`0x31`）
+
+**定长区（4 字节）**
+
+| 偏移 | 大小 | 字段 | 类型 | 说明 |
+|------|------|------|------|------|
+| 0 | 1 | flags | u8 | bit0 = `code` 有效，bit1 = `detail` 有效，bit2 = `thumbnail` 有效；bit3-7 保留 |
+| 1 | 1 | available | bool | 是否带可显示的缩略图 |
+| 2 | 1 | media_kind | enum8 | 服务端实测素材类型（见「素材类型枚举」）；未找到时为 `unknown` |
+| 3 | 1 | reserved | u8 | 保留 |
+
+**变长区（顺序固定）**
+
+1. `file_hash`：`hash32`。**必须**原样回显请求值。
+2. `thumbnail`：`blob`，**仅当** `flags.bit2 = 1` 时存在；JPEG 字节，长度 **必须** ≤ **256 KiB**。
+3. `code`：`str`，**仅当** `flags.bit0 = 1` 时存在；只允许终止类错误码（见 19 章）。
+4. `detail`：`str`，**仅当** `flags.bit1 = 1` 时存在；可读补充说明，仅用于日志与 UI。
+
+- **发布方恒为 Server**；`file_hash` **必须**回显请求值，Client 据此归属应答。
+- **`available = true`** 时 **必须**置 `flags.bit2 = 1` 并携带 JPEG；`media_kind`
+  **必须**为 `image`。`available = false` 时 **不得**携带 `thumbnail`。
+- **不可见与不存在（规范性）**：素材不存在、或对发起设备不可见时，Server **必须**
+  回 `available = false`、`media_kind = unknown`、`code = FILE_NOT_FOUND` ——
+  **不得**区分「不存在」与「无权」以免泄露存在性。
+- **可见但非图片**：回 `available = false`，`media_kind` 回填实测类型，无 `code`。
+- **图片但生成失败**：回 `available = false`、`media_kind = image`，**可以**带 `detail`；
+  **不得**新造错误码，也**不得**因此关闭控制连接。
+- **长度上限**：`thumbnail` 超过 256 KiB 视为生成失败。
+
+### biz_command（`0x32`）
+
+**定长区（8 字节）**
+
+| 偏移 | 大小 | 字段 | 类型 | 说明 |
+|------|------|------|------|------|
+| 0 | 4 | request_id | u32 | 请求标识；`biz_command_ack` **必须**原样回显 |
+| 4 | 2 | op | u16 | 操作码（见下表） |
+| 6 | 1 | flags | u8 | 保留，须置 0 |
+| 7 | 1 | reserved | u8 | 保留 |
+
+**变长区（顺序固定）**
+
+1. `payload`：`blob`。TLV 列表（`tag u16 | len u16 | bytes`，小端）。
+
+**操作码 `op`**
+
+| 值 | 名称 | 语义 |
+|----|------|------|
+| `0` | — | 保留 |
+| `1` | `folder_list` | 列出一个文件夹（对某设备可见） |
+| `2` | `folder_create` | 新建文件夹（逐级创建缺失的父目录） |
+| `3` | `folder_delete` | 删除**空**文件夹 |
+| `4` | `asset_move` | 移动 / 重命名一个素材 |
+| `5` | `folder_move` | 移动 / 重命名一个文件夹（连同子树） |
+
+- 未列出的 `op` **必须**原样保留为未知操作码，由 Server 回 `unsupported_op`，
+  **不得**当成某个已知操作执行。
+- **能力协商（规范性）**：Client **不得**在未确认 Server 支持前发送本消息；
+  Client **必须**先检查 `login_ack.capabilities` 的 bit3（`BIZ_COMMAND`，见「能力位」）。
+  不支持该消息的 Server 会按「未识别消息必须忽略」丢弃该帧且不回执，
+  Client 将**无限等待**。
+- **不关闭连接（规范性）**：Server 处理任何业务命令都**只**回
+  `biz_command_ack`，应答失败**不得**关闭控制连接。
+
+**载荷 TLV 的 tag**
+
+| tag | 名称 | 内容 |
+|-----|------|------|
+| `1` | `PATH` | 文件夹路径（UTF-8；根为空串） |
+| `2` | `TARGET_PATH` | 目标文件夹路径（移动用） |
+| `3` | `ASSET_ID` | 素材 ID（移动用） |
+| `4` | `NEW_NAME` | 新文件名（可选；移动 / 重命名用） |
+| `5` | `RECURSIVE` | 是否递归（1 字节 `0`/`1`；**协议侧不开放**，当前 `folder_delete` 恒为仅空目录） |
+| `6` | `LISTING` | 列目录结果（仅应答使用；编码见下） |
+
+- 每个字段一个 tag；**未知 tag 必须跳过**；TLV 截断或长度越界时以
+  `SERIALIZATION_ERROR` 拒绝并回 `result = rejected`。
+- 请求字段按 `op` 取值：
+  - `folder_list` / `folder_create` / `folder_delete`：`PATH`（缺省视为根）。
+  - `asset_move`：`ASSET_ID` 必填，`TARGET_PATH`（缺省视为根），`NEW_NAME` 可选。
+  - `folder_move`：`PATH` 为源路径，`TARGET_PATH` 为目标路径（二者均非根）。
+- `folder_list` 的成功应答在 `payload` 中放一条 tag `6`（`LISTING`），其值编码为
+  `biz_listing`（见下）。成功应答的 `payload` 对其它 `op` 可以为空。
+- **语义（规范性）**：
+  - 文件夹路径规则、冲突与可见性见 09 章「素材路径与文件夹」。
+  - `folder_list` 只返回**对发起设备可见**的素材（可见性规则不变）。
+  - `folder_create` 逐级创建缺失的父目录；根路径非法（`PATH_INVALID`）。
+  - `folder_delete` 仅允许空文件夹；非空时拒绝；根路径非法（`PATH_INVALID`）。
+  - `asset_move` 只有**归属方**可以移动自己的素材，越权回 `ACL_DENY`；
+    不存在回 `FILE_NOT_FOUND`；目标位置已被不同内容占用回 `PATH_CONFLICT`；
+    非法路径 / 非法文件名回 `PATH_INVALID`。目标文件夹不存在时**必须**自动建立。
+    **移动不改变物理对象**（内容寻址，见 09 章）。
+  - `folder_move` 不得移动根、不得移入自身或自身子路径（`PATH_INVALID`）；
+    子树随文件夹一起移动；物理对象不变。
+  - `folder_list` **不得**创建传输会话，也不改变素材记录、`seq` 或可见性。
+
+**`biz_listing` 编码（`LISTING` 的值）**
+
+字段依次为（全部小端）：
+
+1. `path`：`str` —— 当前路径（根为空串）。
+2. `folders_count`：`u32`。
+3. 重复 `folders_count` 次：`path`（`str`）、`asset_count`（`u64`）、`size`（`u64`）。
+4. `assets_count`：`u32`。
+5. 重复 `assets_count` 次：
+   `asset_id`（`str`）、`file_name`（`str`）、`folder_path`（`str`）、
+   `seq`（`u64`）、`size`（`u64`）、`mtime`（`u64`）、`file_hash`（`hash32`）、
+   `media_kind`（`u8`，见「素材类型枚举」）、`visibility`（`u8`，见「可见性枚举」）、
+   `owner_device_id`（`str`；空串 = 归 Server）。
+
+### biz_command_ack（`0x33`）
+
+**定长区（8 字节）**
+
+| 偏移 | 大小 | 字段 | 类型 | 说明 |
+|------|------|------|------|------|
+| 0 | 4 | request_id | u32 | **必须**原样回显请求值 |
+| 4 | 1 | result | enum8 | `0` = success，`1` = rejected，`2` = unsupported_op |
+| 5 | 3 | reserved | — | 保留 |
+
+**变长区（顺序固定）**
+
+1. `code`：`str`。`result = rejected` 时**必须**给出错误码（取值见 19 章，
+   如 `PATH_INVALID` / `PATH_CONFLICT` / `ACL_DENY` / `FILE_NOT_FOUND` /
+   `SERIALIZATION_ERROR`）；成功或 `unsupported_op` 时为空串。
+2. `payload`：`blob`。成功时的业务数据（如 `LISTING`）；失败时可为空。
+
+- **发布方恒为 Server**。
+- 未知 `result` 取值按 `rejected` 处理（fail closed）。
+- `result = unsupported_op` 时 `code` 为空串、`payload` 为空。
+- **`material_entry` 不因文件夹而改变**：文件夹不进入共享清单条目
+  （见「素材条目记录」）；旧端按 `file_name` 平铺展示，**不得**因缺少路径字段而失败。
 
 ### reconcile_request（`0x14`）
 

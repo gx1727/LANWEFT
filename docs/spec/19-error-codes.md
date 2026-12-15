@@ -23,6 +23,7 @@
 | `upload_complete` | `code` | 失败时的错误码（符号名，`str`）；成功时为空串（长度 0） |
 | `download_complete` | `code` | 失败时的错误码（符号名，`str`）；成功时为空串（长度 0） |
 | `asset_recall_complete` | `code` | 未删除时的错误码（符号名，`str`）；成功删除时为空串（长度 0） |
+| `biz_command_ack` | `code` | `result = rejected` 时的错误码（符号名，`str`）；成功或 `unsupported_op` 时为空串 |
 | `delivery_response` | `code` | 拒绝诊断，可为 `SERIALIZATION_ERROR`；Server 转成终止原因时按 09 章映射 |
 
 - 发送方与接收方**必须**按错误码做分支判断，**不得**解析 `detail` 自由文本。
@@ -89,6 +90,15 @@
   或 `chunk_size` 不是 `symbol_size` 的整数倍 / `S` 超出 `[1, 64]`
   （见 09 章「文件大小上限与块参数校验」）；Server **必须**以 `session_abort`
   （`reason` = `FILE_TOO_LARGE`）拒绝该请求，且**不得**创建会话
+- `PATH_INVALID`（L2）：文件夹路径 / 文件名非法（越界、`.` / `..`、空段、
+  控制字符、保留字符、过长，或移动根目录 / 移入自身；见 09 章「素材路径与文件夹」）
+- `PATH_CONFLICT`（L2）：同一归属方的 `(folder_path, file_name)` 已被**不同内容**
+  占用（上传或移动冲突；见 09 章「素材路径与文件夹」）
+- `DEVICE_PENDING`（L2）：设备已登记但等待管理员批准（准入模式 `approve` /
+  `allowlist`）；**只**用于 `login_ack`（`result = fail`）的失败原因，
+  **不得**作为会话终止原因
+- `DEVICE_BLOCKED`（L2）：设备已被管理员阻断；**只**用于 `login_ack`
+  （`result = fail`）的失败原因，**不得**作为会话终止原因
 
 ### TIMEOUT
 
@@ -139,7 +149,7 @@
 `PROTO_VERSION_UNSUPPORTED`、`SECURITY_LEVEL_UNSUPPORTED`、
 `FILE_TOO_LARGE`、`TIMEOUT_NO_ACTIVITY`、`TRANSFER_STALLED`、`DATABASE_ERROR`、
 `STORAGE_FULL`、`FILESYSTEM_ERROR`、`SOURCE_READ_ERROR`、`PEER_DECLINED`、
-`PEER_UNREACHABLE`、`PEER_RELAY_UNAVAILABLE`。
+`PEER_UNREACHABLE`、`PEER_RELAY_UNAVAILABLE`、`PATH_INVALID`、`PATH_CONFLICT`。
 
 **其余错误码一律为过程类**，即：
 `UDP_UNAVAILABLE`、`TIMEOUT_PROBE`、`TCP_ERROR`、`BIND_FAILED`、
@@ -147,7 +157,12 @@
 `TIMEOUT_HEARTBEAT`、`CRC32_INVALID`、`AUTH_TAG_INVALID`、`INVALID_CHUNK`、
 `CHUNK_ALREADY_RECEIVED`、`INVALID_PACKET`、`SESSION_ID_MISMATCH`、
 `SERIALIZATION_ERROR`、`MAGIC_MISMATCH`、`HEADER_CRC_INVALID`、
-`FRAME_LEN_INVALID`、`CONTROL_ERROR`、`PEER_TOKEN_INVALID`、`UNKNOWN_ERROR`。
+`FRAME_LEN_INVALID`、`CONTROL_ERROR`、`PEER_TOKEN_INVALID`、`UNKNOWN_ERROR`、
+`DEVICE_PENDING`、`DEVICE_BLOCKED`。
+
+> `DEVICE_PENDING` / `DEVICE_BLOCKED` 属**登录失败**专用：只出现在
+> `login_ack.code`（`result = fail`），**不得**作为 `session_abort.reason`
+> 或完成消息 `code` 上线路。
 
 **约束（规范性）**：
 
