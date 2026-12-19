@@ -157,8 +157,14 @@ INIT → NEGOTIATING → TRANSFERRING → VERIFY → COMMIT → COMPLETED
 3. 发送侧：NEGOTIATING → TRANSFERRING，仅等待回执，**不发送数据**；持久化成功回执后才进入 COMPLETED。
 4. 接收侧：NEGOTIATING → VERIFY → COMMIT → COMPLETED → 发布 `upload_complete`。
 
+**R1 中转的上传段不适用秒传（规范性）**：中转跳板的 Server 副本是**临时**的、
+不进共享清单（见 09 章「中转」）。那一段的 `upload_accept.file_exists`
+**必须**为 `0` —— 秒传会把中转内容登记成普通素材。
+
 秒传路径**不产生位图**，因此「bitmap 全真」这一完成条件**不适用于**秒传路径；
-它的完成条件是「既有文件校验通过并原子提交」。
+它的完成条件是「既有文件重新校验通过并登记为素材」。
+既有对象**已经在内容寻址的最终位置**，因此**不做重命名**（也不得重写：
+那会用空内容覆盖已有的好文件）。
 这与常规路径的完成条件是同一件事，只是数据来源不同。
 
 ## 暂停与恢复

@@ -21,7 +21,7 @@
   <h1>LANWEFT · 规范可视化</h1>
 
   <div class="note blue">
-    <strong>说明</strong>：本页把 <code>docs/spec/</code> 下的 26 篇规范做成同风格的静态网页（纯 HTML + CSS，无外部依赖，可离线打开）。
+    <strong>说明</strong>：本页把 <code>docs/spec/</code> 下的 27 章规范（另含 99 术语表）做成同风格的静态网页（纯 HTML + CSS，无外部依赖，可离线打开）。
     每页底部均链接回对应<strong>规范源文</strong>；页面内容为规范正文的可视化整理，<strong>以源文为准</strong>。
   </div>
 
@@ -36,7 +36,7 @@
   <p>
     LANWEFT 不绑定具体实现、框架或应用。它规定的是<strong>线路格式、状态机、流控、可靠性、恢复、安全等级与错误码</strong>，
     因此同一套协议可以由 PC、手机、NAS 或服务端各自实现并互通。
-    当前版本为 <strong>v0.3.0（Draft，设计阶段）</strong>，线路格式仍在演进；
+    当前版本为 <strong>v0.4.0（Draft，设计阶段）</strong>，线路格式仍在演进；
     本页及站点各章是规范的<strong>可视化导读</strong>，发生冲突时以
     <a href="../spec/">docs/spec/</a> 源文为准。
   </p>
@@ -136,13 +136,13 @@
         <li>不是通用互联网 NAT 穿透方案：跨网可达性依赖端点或 Server 中转</li>
         <li>不是云端文件存储服务：Server 存储与配额由部署方定义</li>
         <li>不是 lv1 下的防伪方案：CRC32 只能发现损坏，不能阻止伪造</li>
-        <li>不是已冻结的实现标准：v0.3.0 仍处于设计阶段，线格式可能继续演进</li>
+        <li>不是已冻结的实现标准：v0.4.0 仍处于设计阶段，线格式可能继续演进</li>
       </ul>
     </section>
   </div>
 
   <div class="note warn">
-    <strong>当前状态</strong>：规范为 <strong>v0.3.0 Draft</strong>，不承诺跨实现兼容；
+    <strong>当前状态</strong>：规范为 <strong>v0.4.0 Draft</strong>；<code>0.x</code> 阶段 <code>minor</code> 即线格式版本，<code>minor</code> 不同即不兼容（见 <a href="26-roadmap.html">26 章</a>）；
     阅读与实现请以 <a href="00-overview.html">00 概览</a>、<a href="03-design-goals.html">03 设计目标</a>、
     <a href="04-non-goals.html">04 非目标</a> 和 <a href="20-security-model.html">20 安全模型</a> 的正文为准。
   </div>

@@ -70,22 +70,32 @@
   - C↔C：`peer_accept.transfer_token`（每 peer 会话 16B）。
 - `probe_token`：
   - lv1：根秘密**直接**作为 `probe_token`（PROBE 携带它；无数据密钥，泄露不危及数据）；
-  - lv2/lv3：`probe_token = KDF(root, "probe", 16)`，**不得**在线上发送根秘密。
-- `traffic_key`（仅 lv2/lv3）：`KDF(root, "data" ‖ session_id ‖ direction, 32)`。
+  - lv2/lv3：`probe_token = KDF(context = "LANWEFT/probe", key = root, 16)`，
+    **不得**在线上发送根秘密。
+- `traffic_key`（仅 lv2/lv3）：
+  `traffic_key = KDF(context = "LANWEFT/data", key = root ‖ session_id_le(8) ‖ direction(1), 32)`。
   - C↔S 的 `link_token` 每连接重新签发；重连后按新根秘密重新派生，
     旧密钥的数据包自然失效并走重传。
   - C↔C 的 `transfer_token` 随 `peer_accept` 恢复重发；同一会话密钥稳定。
 - `KDF` **固定为 BLAKE3 derive-key 模式**，唯一定义如下；
   **不得**改用 HKDF 或其它 KDF 构造，**不得**保留多种等价选项：
-  - `KDF(root, label, n)` = 以 `context = "LANWEFT/" ‖ label`（UTF-8 字节）为派生上下文、
-    以 `root` 为 key material、经 **BLAKE3 derive-key** 得到的 XOF，取**前 `n` 字节**。
-    等价伪码：`blake3_derive_key(context).update(root).xof(n)`。
-  - 标签规范化（**必须**逐字节一致）：
-    - `probe_token = KDF(root, "probe", 16)`；
-    - `traffic_key = KDF(root, "data" ‖ session_id(u64 小端) ‖ direction(u8), 32)`
+  - `KDF(context, key, n)` = 以 `context`（UTF-8 字节）为派生上下文、
+    以 `key` 为 key material、经 **BLAKE3 derive-key** 得到的 XOF，取**前 `n` 字节**。
+    等价伪码：`blake3_derive_key(context).update(key).xof(n)`。
+  - 派生规则（**必须**逐字节一致）：
+    - `probe_token = KDF("LANWEFT/probe", root, 16)`；
+    - `traffic_key = KDF("LANWEFT/data", root ‖ session_id(u64 小端) ‖ direction(u8), 32)`
       —— `direction`：`0` = upload、`1` = download、`2` = peer。
-  - 标签**必须**参与派生；不同用途、不同 `session_id`、不同方向**不得**共用同一派生结果，
+  - **上下文固定、材料可变**：`context` **必须**是固定文本（域分离），
+    可变材料（`session_id`、`direction`）**必须**进 key material。
+    原因：BLAKE3 的 derive-key 上下文**必须**是合法 UTF-8，
+    而 `session_id` 的小端字节一般不是 —— 早期规范把二进制材料拼进上下文，
+    只能靠十六进制编码绕开，那会把变长材料混进域分隔符。
+  - 上下文与材料**必须**参与派生；不同用途、不同 `session_id`、不同方向**不得**共用同一派生结果，
     以避免密钥复用。
+  - **版本约束**：本条（固定 context）相对「变长 context」是**破坏性**变更，
+    派生结果**不通用**。因此它**必须**与协议 minor 版本同步发布
+    （见 26 章）；新旧实现**不得**在同一 minor 版本内互通。
 - lv2/lv3 **必须**在已认证的控制连接上分发根秘密；因此 **lv2/lv3 要求控制面 TLS**。
   Server 配置 `security_min_level ≥ 2` 而 TLS 未启用时，**必须**拒绝启动或拒绝会话。
 - Server 参与 C↔C 的密钥分发，因此 lv3 提供的是**路径保护**，

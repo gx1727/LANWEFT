@@ -432,10 +432,10 @@ size ≤ 1200 × (2³² − 1) ≈ 5.15 TB
   因此 Client <strong>不得</strong>仅凭通知维护完整清单；
   Client <strong>必须</strong>在建立控制连接后查询一次，并<strong>建议</strong>在收到通知后再查询一次。</li>
 <li>Client <strong>必须</strong>按 <code>seq</code> 去重：重复的条目<strong>必须</strong>被幂等忽略。</li>
-<li><strong>增量水位（规范性）</strong>：Client <strong>必须</strong>以<strong>最后收到的条目</strong>的 <code>seq</code>
-  作为增量水位；<strong>不得</strong>使用应答中的 <code>max_seq</code> ——
-  <code>max_seq</code> 是 Server 侧当前的最大值，可能<strong>超前于</strong>本批已返回的条目，
-  用它作水位会<strong>跳过</strong>尚未收到的条目。</li>
+<li><strong>增量水位（规范性）</strong>：Client <strong>可以</strong>直接用应答的 <code>max_seq</code> 作为增量水位 ——
+  <code>max_seq</code> 是<strong>本批已返回条目</strong>的最大 <code>seq</code>（空批时回显请求的 <code>since_seq</code>），
+  不会超前于本批内容，因此不会跳过尚未收到的条目。
+  Client <strong>必须</strong>按 <code>seq</code> 去重（见上），因此重复水位也无副作用。</li>
 <li>清单查询<strong>不得</strong>创建任何传输会话 —— 它与数据面完全无关。</li>
 <li><strong>条目字段（规范性）</strong>：清单条目<strong>必须</strong>携带素材的<strong>可见性</strong>与<strong>归属 <code>device_id</code></strong>
   （见 06 章「素材条目记录」），供 Client 区分「自己上传的」与「他人共享的」。</li>

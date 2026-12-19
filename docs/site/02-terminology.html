@@ -196,7 +196,8 @@
 <li><code>max_frame_len</code>：控制通道单帧上限（<strong>1 MiB</strong>，见 06 章）</li>
 <li><strong>权威快照</strong>：<code>login_ack.sessions</code> 或 <code>resume_ack</code> 携带的会话状态，
   用于同步会话参数，不覆盖接收方持久化位图与提交阶段（见 13 章）</li>
-<li><code>ping</code> / <code>pong</code>：心跳与心跳应答，周期 10 秒，空闲超时 30 秒（见 06 章）</li>
+<li><code>ping</code> / <code>pong</code>：心跳与心跳应答；连接上每 10 秒内至少一条消息，空闲时发送 <code>ping</code>，
+  30 秒空闲超时（见 06 章）</li>
 </ul>
 <h2>控制面分层</h2>
 <ul>

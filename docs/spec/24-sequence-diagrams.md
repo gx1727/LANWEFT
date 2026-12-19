@@ -9,7 +9,7 @@ Client                                        Server
   |------------ TCP connect ------------------>|
   |--- login {proto_major/minor/patch,         |
   |           max_security_level, suite_mask,  |
-  |           device_id, token, resume[]} ---->|
+  |           device_id, name, token, resume[]} |
   |                                            |  校验认证（21 章）/协商安全等级（20 章）
   |<-- login_ack {result, code,                |
   |             proto_major/minor/patch,       |
@@ -29,11 +29,12 @@ Client                                        Server
 ### 心跳
 
 ```
-  |--- ping {ts} ----------------------------->|   每 10 秒
+  |--- ping {ts} ----------------------------->|   空闲 10 秒时
   |<-- pong {ts} ------------------------------|
 ```
 
-- 双向**必须**每 10 秒一次；**30 秒**无任何消息即关闭连接（见 06 章）。
+- 双向**必须**保证连接上每 10 秒内至少一条消息；空闲时发送 `ping`；
+  **30 秒**无任何消息即关闭连接（见 06 章）。「任何消息」包括数据面报文。
 
 ### 会话建立
 

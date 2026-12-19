@@ -229,7 +229,7 @@
 <li>载荷长度（由报文总长反推）= <strong>24</strong></li>
 <li><code>probe_token</code> 的来源：</li>
 <li><strong>lv1</strong>：直接取本次控制连接的 <code>link_token</code>（<code>login_ack</code> 下发，见 06 章）。</li>
-<li><strong>lv2/lv3</strong>：<code>probe_token = KDF(link_token, "probe", 16)</code>，<strong>不得</strong>在线上直接发送 <code>link_token</code>
+<li><strong>lv2/lv3</strong>：<code>probe_token = KDF("LANWEFT/probe", link_token, 16)</code>，<strong>不得</strong>在线上直接发送 <code>link_token</code>
     （见 20 章）。</li>
 <li>Server <strong>必须</strong>校验 <code>probe_token</code> 与 <code>session_id</code> 属于同一控制连接；失败按
   <code>PEER_TOKEN_INVALID</code> 丢弃，不绑定端点。</li>
@@ -253,7 +253,7 @@
 <li><strong>PROBE</strong> 载荷 = <code>session_id</code>（u64，8 字节）‖ <code>probe_token</code>（16 字节），<code>L = 24</code>。</li>
 <li><strong>PROBE_ACK</strong> 载荷 = 上述 24 字节 ‖ 1 字节状态（0=成功，1=失败），<code>L = 25</code>。</li>
 <li><code>probe_token</code>：lv1 直接取 <code>peer_accept.transfer_token</code>；lv2/lv3 为
-  <code>KDF(transfer_token, "probe", 16)</code>，<strong>不得</strong>在线上直接发送 <code>transfer_token</code>（见 20 章）。</li>
+  <code>KDF("LANWEFT/probe", transfer_token, 16)</code>，<strong>不得</strong>在线上直接发送 <code>transfer_token</code>（见 20 章）。</li>
 <li>接收方<strong>必须</strong>校验 <code>probe_token</code> 与 <code>session_id</code>，并从<strong>同一数据面端口</strong>回 ACK；
   校验失败按 <code>PEER_TOKEN_INVALID</code> 丢弃（见 19 章）。</li>
 <li>接收方<strong>必须</strong>把 PROBE 的<strong>源地址:端口</strong>绑定为该会话的发送方端点；

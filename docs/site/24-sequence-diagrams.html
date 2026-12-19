@@ -563,7 +563,7 @@
   |------------ TCP connect ------------------&gt;|
   |--- login {proto_major/minor/patch,         |
   |           max_security_level, suite_mask,  |
-  |           device_id, token, resume[]} ----&gt;|
+  |           device_id, name, token, resume[]} |
   |                                            |  校验认证（21 章）/协商安全等级（20 章）
   |&lt;-- login_ack {result, code,                |
   |             proto_major/minor/patch,       |
@@ -581,11 +581,12 @@
   控制帧为二进制定长布局，各字段的偏移与大小见 06 章。</li>
 </ul>
 <h3>心跳</h3>
-<pre class="codeblock"><code>  |--- ping {ts} -----------------------------&gt;|   每 10 秒
+<pre class="codeblock"><code>  |--- ping {ts} -----------------------------&gt;|   空闲 10 秒时
   |&lt;-- pong {ts} ------------------------------|
 </code></pre>
 <ul>
-<li>双向<strong>必须</strong>每 10 秒一次；<strong>30 秒</strong>无任何消息即关闭连接（见 06 章）。</li>
+<li>双向<strong>必须</strong>保证连接上每 10 秒内至少一条消息；空闲时发送 <code>ping</code>；
+  <strong>30 秒</strong>无任何消息即关闭连接（见 06 章）。「任何消息」包括数据面报文。</li>
 </ul>
 <h3>会话建立</h3>
 <p>upload_start → upload_accept（含会话参数与数据面端口）</p>

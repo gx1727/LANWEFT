@@ -66,7 +66,7 @@
 - 载荷长度（由报文总长反推）= **24**
 - `probe_token` 的来源：
   - **lv1**：直接取本次控制连接的 `link_token`（`login_ack` 下发，见 06 章）。
-  - **lv2/lv3**：`probe_token = KDF(link_token, "probe", 16)`，**不得**在线上直接发送 `link_token`
+  - **lv2/lv3**：`probe_token = KDF("LANWEFT/probe", link_token, 16)`，**不得**在线上直接发送 `link_token`
     （见 20 章）。
 - Server **必须**校验 `probe_token` 与 `session_id` 属于同一控制连接；失败按
   `PEER_TOKEN_INVALID` 丢弃，不绑定端点。
@@ -91,7 +91,7 @@
 - **PROBE** 载荷 = `session_id`（u64，8 字节）‖ `probe_token`（16 字节），`L = 24`。
 - **PROBE_ACK** 载荷 = 上述 24 字节 ‖ 1 字节状态（0=成功，1=失败），`L = 25`。
 - `probe_token`：lv1 直接取 `peer_accept.transfer_token`；lv2/lv3 为
-  `KDF(transfer_token, "probe", 16)`，**不得**在线上直接发送 `transfer_token`（见 20 章）。
+  `KDF("LANWEFT/probe", transfer_token, 16)`，**不得**在线上直接发送 `transfer_token`（见 20 章）。
 - 接收方**必须**校验 `probe_token` 与 `session_id`，并从**同一数据面端口**回 ACK；
   校验失败按 `PEER_TOKEN_INVALID` 丢弃（见 19 章）。
 - 接收方**必须**把 PROBE 的**源地址:端口**绑定为该会话的发送方端点；

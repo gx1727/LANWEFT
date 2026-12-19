@@ -90,7 +90,7 @@
 | asset_set_visibility / asset_set_visibility_complete | C→S / S→C | 可见性变更请求与回执（归属方改自己的素材；见 09 章「变更可见性」） |
 | visibility | — | 素材可见性枚举：`0` 私有、`1` 共享、其余预留（见 06 章「可见性枚举」） |
 | capabilities | — | `login_ack` 的 Server 能力位图；bit0 = 支持 `asset_set_visibility`（见 06 章「能力位」） |
-| ping / pong | 双向 | 心跳与应答（10 秒周期，30 秒空闲超时） |
+| ping / pong | 双向 | 心跳与应答（连接每 10 秒内至少一条消息，空闲时发 `ping`；30 秒空闲超时） |
 
 ## 分层
 

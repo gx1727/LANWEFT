@@ -351,23 +351,27 @@ trailer:    [lv1 CRC32 / lv2/lv3 tag]
   Server 在 <code>login_ack</code> 中回填选定的版本；Client 不支持该版本时<strong>必须</strong>关闭连接
   （见 06 章）</li>
 <li><strong>数据面格式与协议版本绑定（规范性）</strong>：数据包格式的任何不兼容变更
-  <strong>必须</strong>伴随 <code>proto_major</code> 的提升；Server <strong>不得</strong>向仅支持旧 major 的对端
-  建立使用新格式的数据面会话</li>
+  <strong>必须</strong>伴随协议版本号的提升（<code>0.x</code> 阶段提升 <code>proto_minor</code>，<code>major ≥ 1</code> 时提升
+  <code>proto_major</code>）；Server <strong>不得</strong>向仅支持旧版本的对端建立使用新格式的数据面会话</li>
 <li><strong>版本比较规则（规范性）</strong>：版本号在控制面上编码为 <strong>三个 <code>u8</code></strong>
   （<code>major</code> / <code>minor</code> / <code>patch</code>，见 06 章 <code>login</code>），
   按 major → minor → patch 逐段<strong>数值</strong>比较。</li>
 <li>Client 声明其<strong>最高</strong>支持的版本；Server <strong>应当</strong>回填两者都支持的<strong>最高</strong>版本。</li>
-<li>Server 回填的版本其 major <strong>必须</strong>等于 Client 声明的 major
-    —— <strong>major 不同即不兼容</strong>，Client <strong>必须</strong>关闭连接，
-    并以 <code>login_ack.code</code> = <code>PROTO_VERSION_UNSUPPORTED</code> 报告。</li>
-<li>major 相同、minor 或 patch 不同即视为兼容：新增字段一律可选，
-    接收方<strong>必须</strong>忽略不认识的字段。</li>
-<li><strong>0.x 例外（规范性）</strong>：本规范处于 <code>0.x</code> 阶段，
-    <code>minor</code> 变更<strong>可能</strong>是不兼容的 —— 例如 v0.3.0 相对 v0.2 的控制面即<strong>不兼容</strong>
-    （传输层、帧格式、消息集均已改变）。
-    因此 <code>minor</code> 不同<strong>不得</strong>作为「可互通」的充分依据；
-    实现<strong>必须</strong>以 06 章的消息集为准判断实际兼容性。
-    版本策略见 26 章。</li>
+<li><strong>兼容判定（规范性）</strong>：<ul>
+<li><code>major</code> 不同即<strong>不兼容</strong> —— Client <strong>必须</strong>关闭连接，
+  并以 <code>login_ack.code</code> = <code>PROTO_VERSION_UNSUPPORTED</code> 报告。</li>
+<li><code>major ≥ 1</code>：major 相同即视为兼容；新增字段一律可选，
+  接收方<strong>必须</strong>忽略不认识的字段。</li>
+<li><strong><code>0.x</code>（规范性）</strong>：<code>major == 0</code> 时<strong>必须</strong>同时比较 minor ——
+  <code>minor</code> 不同即<strong>不兼容</strong>，同样以 <code>PROTO_VERSION_UNSUPPORTED</code> 拒绝。
+  理由：0.x 阶段的 <code>minor</code> 就是<strong>线格式</strong>的版本 —— v0.3.0 → v0.4.0 在
+  <code>login</code> 的变长区插入了 <code>name</code>，并更换了 KDF 的派生上下文（20 章），
+  都是<strong>破坏性</strong>变更。只比 major 会让旧实现连上新宿主，
+  然后按<strong>错位</strong>的字段解码。</li>
+<li><code>patch</code> 差异<strong>始终</strong>兼容（补丁不改变线格式）。</li>
+</ul>
+</li>
+<li>版本策略见 26 章。</li>
 </ul>
 
   <footer>LANWEFT · 规范文档可视化 · 对应 <a href="../spec/08-packet-format.md">docs/spec/08-packet-format.md</a></footer>

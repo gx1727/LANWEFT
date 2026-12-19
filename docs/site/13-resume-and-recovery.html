@@ -220,6 +220,16 @@
   direct ⇄ relay_r2。双方<strong>必须</strong>停用旧端点、清空在途估计并重建信用基线，
   <strong>保留</strong>位图/临时文件，从第一个缺失 symbol 继续；<code>session_id</code>/方向/generation 不变。
   切换前 Server <strong>必须</strong>确认目标端点/容量可用（见 06、07 章）。</li>
+<li><strong>「停用旧端点」的机制（规范性）</strong>：切换后<strong>发送方</strong><strong>必须</strong>改用新端点发包，
+  <strong>不得</strong>再向旧端点发送。<strong>接收方</strong>的界定分两种情形：</li>
+<li><strong>旧端点是 Server 的中转端点</strong>（地址明确、单一）：接收方<strong>必须</strong>按源地址
+    精确过滤，丢弃来自旧中转端点的数据报。</li>
+<li><strong>旧端点是对端设备地址</strong>：Server 下发的对端端点是「控制连接来源 IP +
+    声明的端口」（见 07 章），多网卡 / NAT 下该组合<strong>未必</strong>等于数据报的实际
+    来源地址 —— 因此接收方<strong>不得</strong>据此丢弃数据。它<strong>必须</strong>依靠数据面的
+    AEAD / keyed MAC 与 <code>session_id</code> 匹配来界定归属：旧端点发来的包与新端点
+    发来的包<strong>同属本会话</strong>（同一 <code>traffic_key</code>、同一 <code>generation</code>），
+    接收它们不会破坏数据面的一致性。</li>
 <li>断线重连<strong>不得</strong>把 peer 会话降级为同方向的 upload/download；拓扑/角色不变，
   只重新建立端点与信用基线。</li>
 </ul>
